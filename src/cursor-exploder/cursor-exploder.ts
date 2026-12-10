@@ -71,9 +71,12 @@ export class CursorExploder implements Plugin {
     }
 
     public onDidChangeConfiguration = (config: vscode.WorkspaceConfiguration) => {
+        // An empty list (e.g. left behind after removing all items in the settings UI)
+        // should fall back to the preset's explosions instead of disabling them
+        const customExplosions = getConfigValue<string[]>('explosions.customExplosions', config, this.themeConfig);
 
         const newConfig: ExplosionConfig = {
-            "explosions.customExplosions": getConfigValue<string[]>('explosions.customExplosions', config, this.themeConfig),
+            "explosions.customExplosions": customExplosions?.length ? customExplosions : this.themeConfig["explosions.customExplosions"],
             "explosions.enable": getConfigValue<boolean>('explosions.enabled', config, this.themeConfig),
             "explosions.maxExplosions": getConfigValue<number>('explosions.maxExplosions', config, this.themeConfig),
             "explosions.size": getConfigValue<number>('explosions.size', config, this.themeConfig),
