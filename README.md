@@ -97,6 +97,8 @@ If you can provide some lightweight, attractive gifs that improve how power mode
 * Thanks to [@horvay](https://github.com/horvay) for giving me ideas to get around the limitations I had in v0.0.1
 
 ## Changelog:
+- v3.1.0
+  - Fix the combo meter appearing at the end of the first line and covering code in VS Code 1.88+ ([#112](https://github.com/hoovercj/vscode-power-mode/issues/112), [#113](https://github.com/hoovercj/vscode-power-mode/issues/113))
 - v3.0.1
   - Fix bug where combo meter scrolls with the page
 - v3.0.0
