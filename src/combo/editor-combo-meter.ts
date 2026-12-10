@@ -134,7 +134,7 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
             return;
         }
 
-        const firstVisibleRange = editor.visibleRanges.sort().find(range => !range.isEmpty);
+        const firstVisibleRange = editor.visibleRanges.find(range => !range.isEmpty);
 
         if (!firstVisibleRange || this.combo < 1) {
             this.removeDecorations();
@@ -200,25 +200,20 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
                 ["border"]: `2px solid ${color}`,
             });
 
-            const createComboTimerBeforeDecoration = (lightTheme?: boolean): vscode.DecorationRenderOptions => {
-                return {
-                    before: {
-                        contentText: "",
-                        backgroundColor: "white",
-                        width: `${timerWidth}em`,
-                        color: "white",
-                        height: "8px",
-                        textDecoration: `none; ${EditorComboMeter.DEFAULT_CSS} ${baseCss} ${lightTheme ? lightThemeCss : ""}`,
-                    }
-                }
-            };
+            const createComboTimerCss = (lightTheme?: boolean): string => EditorComboMeter.objectToCssString({
+                content: '""',
+                ["background-color"]: "white",
+                width: `${timerWidth}em`,
+                height: "8px",
+            }) + ` ${EditorComboMeter.DEFAULT_CSS} ${baseCss} ${lightTheme ? lightThemeCss : ""}`;
 
             this.comboTimerDecoration?.dispose();
             this.comboTimerDecoration = vscode.window.createTextEditorDecorationType({
                 // Decorations cannot use the same pseudoelement
-                ...createComboTimerBeforeDecoration(),
+                ...EditorComboMeter.createPseudoElementDecoration("::before", createComboTimerCss()),
+                isWholeLine: true,
                 rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
-                light: createComboTimerBeforeDecoration(true),
+                light: EditorComboMeter.createPseudoElementDecoration("::before", createComboTimerCss(true)),
             });
 
             editor.setDecorations(this.comboTimerDecoration, ranges);
@@ -250,22 +245,18 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
                 ["-webkit-text-stroke"]: `2px ${color}`,
             });
 
-            const createComboCountAfterDecoration = (lightTheme?: boolean): vscode.DecorationRenderOptions => {
-                return {
-                    after: {
-                        margin: "0.5em 0 0 0",
-                        contentText: `${count}×`,
-                        color: "#FFFFFF",
-                        textDecoration: `none; ${EditorComboMeter.DEFAULT_CSS} ${baseCss} ${lightTheme ? lightThemeCss : ""}`,
-                    }
-                };
-            }
+            const createComboCountCss = (lightTheme?: boolean): string => EditorComboMeter.objectToCssString({
+                content: `"${count}×"`,
+                ["margin-top"]: "0.5em",
+                color: "#FFFFFF",
+            }) + ` ${EditorComboMeter.DEFAULT_CSS} ${baseCss} ${lightTheme ? lightThemeCss : ""}`;
 
             this.comboCountDecoration = vscode.window.createTextEditorDecorationType({
                 // Note: Different decorations cannot use the same pseudoelement
-                ...createComboCountAfterDecoration(),
+                ...EditorComboMeter.createPseudoElementDecoration("::after", createComboCountCss()),
+                isWholeLine: true,
                 rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
-                light: createComboCountAfterDecoration(true),
+                light: EditorComboMeter.createPseudoElementDecoration("::after", createComboCountCss(true)),
             });
 
             editor.setDecorations(this.comboCountDecoration, ranges);
@@ -281,6 +272,21 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
         }
 
         animateComboCountDecoration(0);
+    }
+
+    /**
+     * Since VS Code 1.88 the text of each line is wrapped in an absolutely positioned span that is only as wide
+     * as the text, so `before`/`after` decorations can no longer be positioned relative to the editor's width.
+     * Whole line decorations, however, are rendered as full width elements in the editor's overlay layer,
+     * so the meter is drawn as a pseudoelement of one of those.
+     *
+     * VS Code copies the `backgroundColor` value verbatim into the decoration's CSS rule,
+     * which allows nesting a rule for the pseudoelement inside of it.
+     */
+    private static createPseudoElementDecoration(pseudoElement: "::before" | "::after", css: string): vscode.ThemableDecorationRenderOptions {
+        return {
+            backgroundColor: `transparent; &${pseudoElement} { ${css} }`,
+        };
     }
 
     private static objectToCssString(settings: any): string {
