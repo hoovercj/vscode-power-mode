@@ -103,6 +103,7 @@ If you can provide some lightweight, attractive gifs that improve how power mode
   - Fix the combo meter flickering while typing ([#101](https://github.com/hoovercj/vscode-power-mode/issues/101)), with thanks to [@ao-shen](https://github.com/ao-shen)
   - Only count typing in the active editor. Output panel logs and changes made by other extensions no longer trigger Power Mode ([#37](https://github.com/hoovercj/vscode-power-mode/issues/37), [#116](https://github.com/hoovercj/vscode-power-mode/issues/116))
   - Fix explosions disappearing when `powermode.explosions.customExplosions` is set to an empty list. The preset's explosions are now used instead ([#93](https://github.com/hoovercj/vscode-power-mode/issues/93), [#129](https://github.com/hoovercj/vscode-power-mode/issues/129))
+  - Keep the combo meter from being hidden behind sticky scroll ([#105](https://github.com/hoovercj/vscode-power-mode/issues/105))
   - Add `powermode.combo.counterThreshold` to hide the combo counter and timer until a combo is reached ([#128](https://github.com/hoovercj/vscode-power-mode/issues/128)), with thanks to [@aantron](https://github.com/aantron)
 - v3.0.1
   - Fix bug where combo meter scrolls with the page

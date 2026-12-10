@@ -25,13 +25,18 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
     private comboTimerDecorationTimer: NodeJS.Timer;
     private comboCountAnimationTimer: NodeJS.Timer;
 
+    private static readonly STICKY_SCROLL_LINES_VARIABLE = "--powermode-sticky-scroll-lines";
+    // VS Code limits editor.stickyScroll.maxLineCount to this
+    private static readonly MAX_STICKY_SCROLL_LINES = 20;
+
     private static readonly DEFAULT_CSS = EditorComboMeter.objectToCssString({
         position: 'absolute',
         // NOTE: This positions the element off the screen when there is horizontal scroll
         // so this feature works best when "word wrap" is enabled.
         // Using "5vw" instead did not limit the position to the viewable width.
         right: "5%",
-        top: "20px",
+        // The containing block is the anchor line, so each 100% is one line height (see STICKY_SCROLL_LINES_VARIABLE)
+        top: `calc(var(${EditorComboMeter.STICKY_SCROLL_LINES_VARIABLE}, 0) * 100% + 20px)`,
 
         ['font-family']: "monospace",
         ['font-weight']: "900",
@@ -100,6 +105,7 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
     }
 
     private activate = () => {
+        this.disposables.push(EditorComboMeter.createStickyScrollDecoration());
         this.disposables.push(vscode.window.onDidChangeTextEditorVisibleRanges((e: vscode.TextEditorVisibleRangesChangeEvent) => {
             this.updateDecorations(e.textEditor);
         }));
@@ -270,6 +276,34 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
         }
 
         animateComboCountDecoration(0);
+    }
+
+    /**
+     * Sticky scroll covers the first visible lines of the editor (where the meter is anchored) with the headers of
+     * the scopes containing them, and it is drawn in a layer above all decorations. The API doesn't expose how many
+     * lines it shows, so this decoration's CSS counts the sticky widget's lines and stores the count in a CSS variable
+     * on each editor, which the meter inherits to move below them. Because this is evaluated by CSS, it updates
+     * immediately while scrolling and doesn't depend on the editor.stickyScroll settings.
+     *
+     * The decoration is never applied to a range because VS Code inserts its CSS when it is created.
+     * The nested rules contain "&" (this decoration's selector) so they aren't scoped to this decoration's elements,
+     * and ".monaco-editor:not(&)" matches every editor because an editor is never one of those elements.
+     */
+    private static createStickyScrollDecoration(): vscode.TextEditorDecorationType {
+        const editor = ".monaco-editor:not(&)";
+        // Only count the editor's own sticky widget, not the ones of editors nested in it (e.g. peek views). Using only
+        // child combinators also limits how deep :has() searches the editor, which matters because it's evaluated often.
+        const stickyLine = "> .overflow-guard > .overlayWidgets > .sticky-widget > .sticky-widget-lines-scrollable > .sticky-widget-lines > .sticky-line-content";
+
+        // Reset the count on every editor so nested editors don't inherit it from the editor containing them
+        const rules = [`${editor} { ${EditorComboMeter.STICKY_SCROLL_LINES_VARIABLE}: 0; }`];
+        for (let lines = 1; lines <= EditorComboMeter.MAX_STICKY_SCROLL_LINES; lines++) {
+            rules.push(`${editor}:has(${stickyLine}:nth-child(${lines})) { ${EditorComboMeter.STICKY_SCROLL_LINES_VARIABLE}: ${lines}; }`);
+        }
+
+        return vscode.window.createTextEditorDecorationType({
+            backgroundColor: `transparent; ${rules.join(" ")}`,
+        });
     }
 
     /**
