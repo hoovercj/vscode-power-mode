@@ -11,11 +11,12 @@ export class StatusBarTimer implements Plugin<EditorComboMeterConfig> {
     private active: boolean;
 
     public onDidChangeConfiguration = (config: EditorComboMeterConfig) => {
-        if (this.config?.enableComboTimer === config.enableComboTimer) {
+        const oldEnableComboTimer = this.config?.enableComboTimer;
+        this.config = config;
+
+        if (this.config.enableComboTimer === oldEnableComboTimer) {
             return;
         }
-
-        this.config = config;
 
         if (!this.config.enableComboTimer) {
             this.stopTimer();
@@ -39,7 +40,7 @@ export class StatusBarTimer implements Plugin<EditorComboMeterConfig> {
     }
 
     public onDidChangeTextDocument(data: PowermodeChangeTextDocumentEventData, event: vscode.TextDocumentChangeEvent): void {
-        if (!this.config?.enableComboTimer) {
+        if (!this.config?.enableComboTimer || data.currentCombo < Math.max(1, this.config.comboCounterThreshold)) {
             return;
         }
 
