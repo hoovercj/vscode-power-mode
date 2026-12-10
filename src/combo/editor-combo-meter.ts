@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { Plugin, PowermodeChangeTextDocumentEventData } from '../plugin';
 import { ComboPluginConfig } from './config';
 
-export type EditorComboMeterConfig = Pick<ComboPluginConfig, "enableComboCounter" | "enableComboTimer" | "comboCounterSize">;
+export type EditorComboMeterConfig = Pick<ComboPluginConfig, "enableComboCounter" | "enableComboTimer" | "comboCounterSize" | "comboCounterThreshold">;
 
 export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
 
@@ -137,7 +137,7 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
 
         const firstVisibleRange = editor.visibleRanges.find(range => !range.isEmpty);
 
-        if (!firstVisibleRange || this.combo < 1) {
+        if (!firstVisibleRange || this.combo < Math.max(1, this.config.comboCounterThreshold)) {
             this.removeDecorations();
             return;
         }

@@ -77,6 +77,7 @@ Power Mode should work great right out of the box, but if it doesn't I've tried 
 
 * `powermode.shake.enabled`: Uncheck this to disable screen shaking entirely
 * `powermode.combo.location`: Control where the combo counter appears
+* `powermode.combo.counterThreshold`: Hide the combo counter and timer until your combo reaches this number, so small edits and stray keystrokes don't show them
 * `powermode.explosions.customExplosions`: Choose your own explosions with base64 encoded gifs or full web URLs (i.e. "data:image/gif;base64,1337GIF", "https://coolgif.io"). **NOTE:** Security precautions in the browser engine prevent referencing local files, so for offline-support, please base64 encode the gif.
 * `powermode.explosions.backgroundMode`: `mask` will use the gif as a mask, letting the shape of the gif through with the color of the text. `image` will use the gif itself as the background.
 ![mask](images/demo-mask-fireworks.gif)
@@ -100,6 +101,7 @@ If you can provide some lightweight, attractive gifs that improve how power mode
 - v3.1.0
   - Fix the combo meter appearing at the end of the first line and covering code in VS Code 1.88+ ([#112](https://github.com/hoovercj/vscode-power-mode/issues/112), [#113](https://github.com/hoovercj/vscode-power-mode/issues/113))
   - Fix the combo meter flickering while typing ([#101](https://github.com/hoovercj/vscode-power-mode/issues/101)), with thanks to [@ao-shen](https://github.com/ao-shen)
+  - Add `powermode.combo.counterThreshold` to hide the combo counter and timer until a combo is reached ([#128](https://github.com/hoovercj/vscode-power-mode/issues/128)), with thanks to [@aantron](https://github.com/aantron)
 - v3.0.1
   - Fix bug where combo meter scrolls with the page
 - v3.0.0

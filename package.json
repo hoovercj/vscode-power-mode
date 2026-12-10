@@ -137,6 +137,12 @@
             "minimum": 0,
             "description": "Control the size of the Combo Meter text"
           },
+          "powermode.combo.counterThreshold": {
+            "type": "number",
+            "default": 1,
+            "minimum": 1,
+            "description": "The combo number needed to show the combo counter and timer. Use this to hide them for small edits and stray keystrokes."
+          },
           "powermode.combo.timerEnabled": {
             "type": "string",
             "default": "default",
