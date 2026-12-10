@@ -20,6 +20,7 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
     private timerDurationInMilliseconds = 0;
     private timerExpirationTimestampInMilliseconds = 0;
     private readonly TIMER_UPDATE_INTERVAL = 50;
+    private static readonly DEFERRED_DISPOSE_DELAY = 200;
 
     private comboTimerDecorationTimer: NodeJS.Timer;
     private comboCountAnimationTimer: NodeJS.Timer;
@@ -207,8 +208,7 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
                 height: "8px",
             }) + ` ${EditorComboMeter.DEFAULT_CSS} ${baseCss} ${lightTheme ? lightThemeCss : ""}`;
 
-            this.comboTimerDecoration?.dispose();
-            this.comboTimerDecoration = vscode.window.createTextEditorDecorationType({
+            const comboTimerDecoration = vscode.window.createTextEditorDecorationType({
                 // Decorations cannot use the same pseudoelement
                 ...EditorComboMeter.createPseudoElementDecoration("::before", createComboTimerCss()),
                 isWholeLine: true,
@@ -216,7 +216,7 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
                 light: EditorComboMeter.createPseudoElementDecoration("::before", createComboTimerCss(true)),
             });
 
-            editor.setDecorations(this.comboTimerDecoration, ranges);
+            this.comboTimerDecoration = EditorComboMeter.replaceDecoration(editor, this.comboTimerDecoration, comboTimerDecoration, ranges);
         }
 
         this.comboTimerDecorationTimer = setInterval(updateComboTimerDecoration, this.TIMER_UPDATE_INTERVAL);
@@ -230,8 +230,6 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
         }
 
         const animateComboCountDecoration = (frameCount: number) => {
-            this.comboCountDecoration?.dispose();
-
             const { textSize, color } = this.getSharedStyles(count, frameCount);
 
             const baseCss = EditorComboMeter.objectToCssString({
@@ -251,7 +249,7 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
                 color: "#FFFFFF",
             }) + ` ${EditorComboMeter.DEFAULT_CSS} ${baseCss} ${lightTheme ? lightThemeCss : ""}`;
 
-            this.comboCountDecoration = vscode.window.createTextEditorDecorationType({
+            const comboCountDecoration = vscode.window.createTextEditorDecorationType({
                 // Note: Different decorations cannot use the same pseudoelement
                 ...EditorComboMeter.createPseudoElementDecoration("::after", createComboCountCss()),
                 isWholeLine: true,
@@ -259,7 +257,7 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
                 light: EditorComboMeter.createPseudoElementDecoration("::after", createComboCountCss(true)),
             });
 
-            editor.setDecorations(this.comboCountDecoration, ranges);
+            this.comboCountDecoration = EditorComboMeter.replaceDecoration(editor, this.comboCountDecoration, comboCountDecoration, ranges);
 
             // Only animate in power mode
             if (this.isPowermodeActive && frameCount < 100) {
@@ -272,6 +270,29 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
         }
 
         animateComboCountDecoration(0);
+    }
+
+    /**
+     * Shows `decoration` and hides `previous` without flickering.
+     *
+     * Disposing a decoration type removes its CSS immediately, but the editor only swaps the decorated elements
+     * on its next render, so disposing `previous` right away leaves an unstyled (invisible) meter for a few frames.
+     * Instead, its ranges are cleared now (rendered together with the new decoration) and it is disposed afterwards.
+     */
+    private static replaceDecoration(
+        editor: vscode.TextEditor,
+        previous: vscode.TextEditorDecorationType | undefined,
+        decoration: vscode.TextEditorDecorationType,
+        ranges: vscode.Range[],
+    ): vscode.TextEditorDecorationType {
+        editor.setDecorations(decoration, ranges);
+
+        if (previous) {
+            editor.setDecorations(previous, []);
+            setTimeout(() => previous.dispose(), EditorComboMeter.DEFERRED_DISPOSE_DELAY);
+        }
+
+        return decoration;
     }
 
     /**
