@@ -170,7 +170,12 @@ function onDidChangeTextDocument(event: vscode.TextDocumentChangeEvent) {
 
     const activeEditor = vscode.window.activeTextEditor;
 
-    if (!activeEditor) {
+    // Only count edits to the document being typed in. Changes to other documents (e.g. output channels,
+    // files edited by other extensions) and changes without content (e.g. the dirty state changing) are ignored.
+    if (!activeEditor ||
+        event.document !== activeEditor.document ||
+        event.document.uri.scheme === 'output' ||
+        event.contentChanges.length === 0) {
         return;
     }
 
