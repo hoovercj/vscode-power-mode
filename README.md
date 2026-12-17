@@ -29,8 +29,8 @@ I present you, VSCODE POWER MODE!!! (now with atom-like explosions and an improv
 ## Known Issues
 
 They weren't **completely** wrong when they said it can't be done. VS Code does not expose the DOM as part of the API. Instead this extension relies on using TextEditorDecorations to set css properties for ranges in the editor. This has a few limitations:
-* The cursor doesn't move with the text as it shakes
-* The new combo meter moves off the screen when the editor has long lines unless "word wrap" is enabled
+* The cursor doesn't move with the text as it shakes when using `powermode.shake.legacyMode`
+* The combo meter moves off the screen when the editor has long lines unless "word wrap" is enabled
 * There are (literal) edge cases when typing in the first or last lines of the editor
 * Gifs must be used instead of CSS animations for the particles/explosions
 
@@ -76,8 +76,10 @@ You can choose explosions with a single setting: `powermode.presets`. Check out 
 Power Mode should work great right out of the box, but if it doesn't I've tried to make it as configurable as possible. Tweak the settings for performance or for fun. From doge to clippy, the only limit is your imagination. Some of the options are explained below:
 
 * `powermode.shake.enabled`: Uncheck this to disable screen shaking entirely
+* `powermode.shake.legacyMode`: Use the original screen shake, which shakes the text by changing the spacing of every line, instead of moving the whole text area
 * `powermode.combo.location`: Control where the combo counter appears
 * `powermode.combo.counterThreshold`: Hide the combo counter and timer until your combo reaches this number, so small edits and stray keystrokes don't show them
+* `powermode.combo.legacyMode`: Use the original combo meter in the editor, which is redrawn on every animation frame, instead of the animated image that is only redrawn when the combo changes
 * `powermode.explosions.customExplosions`: Choose your own explosions with base64 encoded gifs or full web URLs (i.e. "data:image/gif;base64,1337GIF", "https://coolgif.io"). **NOTE:** Security precautions in the browser engine prevent referencing local files, so for offline-support, please base64 encode the gif.
 * `powermode.explosions.backgroundMode`: `mask` will use the gif as a mask, letting the shape of the gif through with the color of the text. `image` will use the gif itself as the background.
 ![mask](images/demo-mask-fireworks.gif)
@@ -105,6 +107,8 @@ If you can provide some lightweight, attractive gifs that improve how power mode
   - Fix explosions disappearing when `powermode.explosions.customExplosions` is set to an empty list. The preset's explosions are now used instead ([#93](https://github.com/hoovercj/vscode-power-mode/issues/93), [#129](https://github.com/hoovercj/vscode-power-mode/issues/129))
   - Keep the combo meter from being hidden behind sticky scroll ([#105](https://github.com/hoovercj/vscode-power-mode/issues/105))
   - Add `powermode.combo.counterThreshold` to hide the combo counter and timer until a combo is reached ([#128](https://github.com/hoovercj/vscode-power-mode/issues/128)), with thanks to [@aantron](https://github.com/aantron)
+  - New screen shake that moves the whole text area, so the cursor moves along with the text and large files no longer slow it down. The original shake is available with `powermode.shake.legacyMode`
+  - New combo meter that is drawn as an animated image instead of being redrawn on every animation frame, which makes typing much faster. The original combo meter is available with `powermode.combo.legacyMode`
 - v3.0.1
   - Fix bug where combo meter scrolls with the page
 - v3.0.0

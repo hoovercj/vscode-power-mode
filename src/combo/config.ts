@@ -10,4 +10,5 @@ export interface ComboPluginConfig {
     enableComboCounter: boolean;
     comboCounterSize: number;
     comboCounterThreshold: number;
+    legacyMode: boolean;
 }
