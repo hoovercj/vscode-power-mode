@@ -157,6 +157,11 @@
               "Use the default value. May be overridden by other settings."
             ],
             "description": "Control whether the combo timer is visible."
+          },
+          "powermode.combo.legacyMode": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Use the original combo meter in the editor, which is redrawn on every animation frame. The default combo meter is an animated image that is only redrawn when the combo changes, which is much faster."
           }
         }
       },
@@ -174,6 +179,11 @@
             "type": "number",
             "default": 3,
             "description": "The intensity with which the screen shakes"
+          },
+          "powermode.shake.legacyMode": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Use the original screen shake, which shakes the text by changing the spacing of every line. The default screen shake moves the whole text area instead, which is much faster in large files and moves the cursor along with the text."
           }
         }
       },
