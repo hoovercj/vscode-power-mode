@@ -77,7 +77,8 @@
               "magic",
               "clippy",
               "simple-rift",
-              "exploding-rift"
+              "exploding-rift",
+              "sparks"
             ],
             "default": "particles",
             "description": "Choose between different preset gifs to use when powermode is activated"
@@ -275,6 +276,228 @@
             "description": "Set custom CSS that will apply to the explosion element.",
             "type": "object",
             "default": {}
+          }
+        }
+      },
+      {
+        "title": "Chat",
+        "order": 4,
+        "properties": {
+          "powermode.chat.enabled": {
+            "order": 0,
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Add Power Mode effects to chat responses while they stream in, in the Chat view, Quick Chat and the Agents window. Effects are disabled when the operating system is set to reduce motion."
+          },
+          "powermode.chat.explosions": {
+            "order": 1,
+            "default": "editor",
+            "markdownDescription": "Explosions at the end of the text being written. `editor` uses the same explosions as the editor. Use an object to customize them, with the same fields as the editor's explosion settings. Fields that aren't set use the editor's values.",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "editor",
+                  "off"
+                ],
+                "enumDescriptions": [
+                  "Use the same explosions as the editor",
+                  "No explosions in chat"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "preset": {
+                    "type": "string",
+                    "enum": [
+                      "particles",
+                      "fireworks",
+                      "flames",
+                      "magic",
+                      "clippy",
+                      "simple-rift",
+                      "exploding-rift",
+                      "sparks"
+                    ],
+                    "description": "Use the explosions of a preset"
+                  },
+                  "customExplosions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Images to use, as base64 encoded data URIs or https URLs"
+                  },
+                  "backgroundMode": {
+                    "type": "string",
+                    "enum": [
+                      "mask",
+                      "image"
+                    ],
+                    "description": "\"mask\" colors the image with the text color, \"image\" shows the image itself"
+                  },
+                  "size": {
+                    "type": "number",
+                    "description": "The width (in ch) and height (in rem) of the image"
+                  },
+                  "offset": {
+                    "type": "number",
+                    "description": "Moves the image up (higher values) or down (lower values)"
+                  },
+                  "explosionOrder": {
+                    "description": "Which image to use when there are several: a (zero based) index, or \"random\" to pick one",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "random",
+                          "sequential"
+                        ]
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "duration": {
+                    "type": "number",
+                    "description": "How long (in milliseconds) an explosion lasts after each change, like a new chunk of text or a new tool call. When it isn't set, explosions last twice as long as in the editor. Set to 0 for it to stay with the latest response."
+                  },
+                  "customCss": {
+                    "type": "object",
+                    "description": "Additional CSS for the image"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "powermode.chat.completionBurst": {
+            "order": 2,
+            "default": "on",
+            "markdownDescription": "A burst when a response completes. `on` uses the chat explosion image (or the editor's if chat explosions are `off`), three times bigger. Use an object to customize it, with the same fields as `#powermode.chat.explosions#` except `duration`.",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "on",
+                  "off"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "preset": {
+                    "type": "string",
+                    "enum": [
+                      "particles",
+                      "fireworks",
+                      "flames",
+                      "magic",
+                      "clippy",
+                      "simple-rift",
+                      "exploding-rift",
+                      "sparks"
+                    ],
+                    "description": "Use the explosions of a preset"
+                  },
+                  "customExplosions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Images to use, as base64 encoded data URIs or https URLs"
+                  },
+                  "backgroundMode": {
+                    "type": "string",
+                    "enum": [
+                      "mask",
+                      "image"
+                    ],
+                    "description": "\"mask\" colors the image with the text color, \"image\" shows the image itself"
+                  },
+                  "size": {
+                    "type": "number",
+                    "description": "The width (in ch) and height (in rem) of the image"
+                  },
+                  "offset": {
+                    "type": "number",
+                    "description": "Moves the image up (higher values) or down (lower values)"
+                  },
+                  "explosionOrder": {
+                    "description": "Which image to use when there are several: a (zero based) index, or \"random\" to pick one",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "random",
+                          "sequential"
+                        ]
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "customCss": {
+                    "type": "object",
+                    "description": "Additional CSS for the image"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "powermode.chat.flash": {
+            "order": 3,
+            "default": "on",
+            "markdownDescription": "A glow on every new chunk of a response as it streams in, every new tool call, and every change of the progress indicator. Use an object to customize it. The jolt follows `#powermode.shake.enabled#` and `#powermode.shake.intensity#`.",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "on",
+                  "off"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "color": {
+                    "type": "string",
+                    "description": "The color of the glow",
+                    "default": "#ffd23f"
+                  },
+                  "brightness": {
+                    "type": "number",
+                    "description": "How much brighter new text starts",
+                    "default": 2.2
+                  },
+                  "glow": {
+                    "type": "number",
+                    "description": "The size of the glow in pixels",
+                    "default": 6
+                  },
+                  "duration": {
+                    "type": "number",
+                    "description": "How long the flash takes to fade, in milliseconds",
+                    "default": 260
+                  },
+                  "customCss": {
+                    "type": "object",
+                    "description": "Additional CSS that new text starts with and fades from"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "powermode.chat.followActivity": {
+            "order": 4,
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Show chat explosions at whatever a response is doing: next to the progress indicator while it thinks (starting again whenever its label changes) or runs a group of tool calls, at the latest tool call while it runs tools, and at the end of the text while it writes. When off, explosions only show at the text (and explosions with a `duration` of 0 wait next to the progress indicator until the text starts)."
           }
         }
       },

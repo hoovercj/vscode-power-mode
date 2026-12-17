@@ -1,15 +1,11 @@
 import * as vscode from 'vscode';
 import { Plugin } from './plugin';
 import { getConfigValue, ThemeConfig, updateConfig } from './config/config';
-import { Particles } from './config/particles';
-import { Fireworks } from './config/fireworks';
-import { Flames } from './config/flames';
-import { Magic } from './config/magic';
-import { Clippy } from './config/clippy';
-import { SimpleRift, ExplodingRift } from './config/rift';
+import { Presets } from './config/presets';
 import { ScreenShaker } from './screen-shaker/screen-shaker';
 import { CursorExploder } from './cursor-exploder/cursor-exploder';
 import { ComboPlugin } from './combo/combo-plugin';
+import { ChatEffects } from './chat/chat-effects';
 import { migrateConfiguration } from './config/configuration-migrator';
 
 // Config values
@@ -22,6 +18,7 @@ let comboTimeoutHandle: NodeJS.Timer;
 let screenShaker: ScreenShaker;
 let cursorExploder: CursorExploder;
 let comboPlugin: ComboPlugin;
+let chatEffects: ChatEffects;
 
 // PowerMode components
 let plugins: Plugin[] = [];
@@ -29,15 +26,7 @@ let plugins: Plugin[] = [];
 let documentChangeListenerDisposer: vscode.Disposable;
 
 // Themes
-let themes: {[key: string]: ThemeConfig} = {
-    fireworks: Fireworks,
-    particles: Particles,
-    flames: Flames,
-    magic: Magic,
-    clippy: Clippy,
-    ["simple-rift"]: SimpleRift,
-    ["exploding-rift"]: ExplodingRift,
-};
+let themes: {[key: string]: ThemeConfig} = Presets;
 
 // Current combo count
 let combo = 0;
@@ -74,11 +63,13 @@ function init(config: vscode.WorkspaceConfiguration, activeTheme: ThemeConfig) {
     screenShaker = new ScreenShaker(activeTheme),
     cursorExploder = new CursorExploder(activeTheme),
     comboPlugin = new ComboPlugin();
+    chatEffects = new ChatEffects(activeTheme);
 
     plugins.push(
         screenShaker,
         cursorExploder,
         comboPlugin,
+        chatEffects,
     );
 
 
@@ -141,6 +132,7 @@ function onDidChangeConfiguration() {
     // The theme needs set BEFORE onDidChangeConfiguration is called
     screenShaker.themeConfig = theme;
     cursorExploder.themeConfig = theme;
+    chatEffects.themeConfig = theme;
 
     plugins.forEach(plugin => plugin.onDidChangeConfiguration(config));
 }
