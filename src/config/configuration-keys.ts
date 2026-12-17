@@ -22,7 +22,12 @@ export const ConfigurationKeys = [
     "explosions.gifMode",
     "explosions.explosionOrder",
     "explosions.duration",
-    "explosions.customCss"
+    "explosions.customCss",
+    "chat.enabled",
+    "chat.explosions",
+    "chat.completionBurst",
+    "chat.flash",
+    "chat.followActivity"
 ] as const;
 
 export type ConfigurationKeys =  typeof ConfigurationKeys[number];
