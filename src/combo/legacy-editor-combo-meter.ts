@@ -25,8 +25,8 @@ export class LegacyEditorComboMeter implements Plugin<EditorComboMeterConfig> {
     private timerExpirationTimestampInMilliseconds = 0;
     private readonly TIMER_UPDATE_INTERVAL = 50;
 
-    private comboTimerDecorationTimer: NodeJS.Timer;
-    private comboCountAnimationTimer: NodeJS.Timer;
+    private comboTimerDecorationTimer: NodeJS.Timeout;
+    private comboCountAnimationTimer: NodeJS.Timeout;
 
     private static readonly DEFAULT_CSS = objectToCssString({
         position: 'absolute',

@@ -50,7 +50,7 @@
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
-    "@types/node": "17.0.21",
+    "@types/node": "18.19.130",
     "@types/vscode": "1.82.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
