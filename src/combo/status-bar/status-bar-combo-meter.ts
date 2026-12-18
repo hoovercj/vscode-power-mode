@@ -6,14 +6,14 @@ import { EditorComboMeterConfig } from '../editor-combo-meter';
 export class StatusBarComboMeter implements Plugin<EditorComboMeterConfig> {
 
     private config: EditorComboMeterConfig | undefined;
-    private statusBarItem: vscode.StatusBarItem;
+    private statusBarItem: vscode.StatusBarItem | undefined;
 
     dispose = () => {
         if (!this.statusBarItem) {
             return;
         }
         this.statusBarItem.dispose();
-        this.statusBarItem = null;
+        this.statusBarItem = undefined;
     }
 
     public onPowermodeStart = (combo: number) => {
@@ -59,7 +59,7 @@ export class StatusBarComboMeter implements Plugin<EditorComboMeterConfig> {
     }
 
     private updateStatusBar = (combo: number, powermode?: boolean) => {
-        if (!this.statusBarItem) {
+        if (!this.statusBarItem || !this.config) {
             return;
         }
 

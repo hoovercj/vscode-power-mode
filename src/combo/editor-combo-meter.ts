@@ -37,13 +37,13 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
     }
 
     private get enabled(): boolean {
-        return this.config?.enableComboCounter || this.config?.enableComboTimer;
+        return !!(this.config?.enableComboCounter || this.config?.enableComboTimer);
     }
 
     public dispose = () => {
         this.removeDecorations();
-        while (this.disposables.length) {
-            this.disposables.shift().dispose();
+        for (const disposable of this.disposables.splice(0)) {
+            disposable.dispose();
         }
     }
 
@@ -95,22 +95,23 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
      * e.g. because the editor scrolled, and the timer continues from where it is.
      */
     private render = (editor: vscode.TextEditor, isNewKeystroke: boolean) => {
-        if (!this.enabled) {
+        const config = this.config;
+        if (!config || !this.enabled) {
             return;
         }
 
         const firstVisibleRange = editor.visibleRanges.find(range => !range.isEmpty);
         const timeLeft = this.timerExpirationTimestampInMilliseconds - Date.now();
-        const showTimer = this.config.enableComboTimer && this.timerDurationInMilliseconds > 0 && timeLeft > 0;
-        const showCounter = this.config.enableComboCounter;
+        const showTimer = config.enableComboTimer && this.timerDurationInMilliseconds > 0 && timeLeft > 0;
+        const showCounter = config.enableComboCounter;
 
-        if (!firstVisibleRange || this.combo < Math.max(1, this.config.comboCounterThreshold) || (!showTimer && !showCounter)) {
+        if (!firstVisibleRange || this.combo < Math.max(1, config.comboCounterThreshold) || (!showTimer && !showCounter)) {
             this.removeDecorations();
             return;
         }
 
         const range = new vscode.Range(firstVisibleRange.start, firstVisibleRange.start);
-        if (!isNewKeystroke && editor === this.renderedEditor && range.isEqual(this.renderedRange)) {
+        if (!isNewKeystroke && editor === this.renderedEditor && this.renderedRange && range.isEqual(this.renderedRange)) {
             return;
         }
 
@@ -131,7 +132,7 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
                 content: '""',
                 position: 'absolute',
                 // The image is sized in units of its font size, which is relative to the editor's font size
-                ['font-size']: `${this.config.comboCounterSize}em`,
+                ['font-size']: `${config.comboCounterSize}em`,
                 // NOTE: This positions the element off the screen when there is horizontal scroll
                 // so this feature works best when "word wrap" is enabled.
                 // The image has padding for the glow, so it is moved by that much to align its content.

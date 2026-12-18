@@ -46,7 +46,7 @@ export interface Plugin<T = WorkspaceConfiguration> {
      * Called when the user's combo breaks. This often occurs at the same time as onPowermodeStop, but can also be called when the combo ends and Power Mode was not started.
      * @param finalCombo The combo value at the time that the combo stopped before it is reset.
      */
-    onComboStop(finalCombo: number)
+    onComboStop(finalCombo: number): void;
 
     /**
      * Called when the document changed, meaning the user typed a character or did some other action to modify the content.
