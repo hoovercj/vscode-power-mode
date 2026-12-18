@@ -2,11 +2,18 @@ import { ConfigurationTarget, WorkspaceConfiguration } from 'vscode';
 import { ExplosionConfig } from '../cursor-exploder/cursor-exploder'
 import { ScreenShakerConfig } from '../screen-shaker/screen-shaker'
 import { ConfigurationKeys, DeprecatedConfigurationKeys } from './configuration-keys';
+import type { ChatExplosionSettings } from '../chat/chat-effects';
 
 export const CSS_LEFT = "margin-left";
 export const CSS_TOP = "top";
 
-export interface ThemeConfig extends ExplosionConfig, ScreenShakerConfig { }
+export interface ThemeConfig extends ExplosionConfig, ScreenShakerConfig {
+    /**
+     * Explosion values that replace the preset's when explosions are shown in chat, for presets whose placement
+     * doesn't work there (e.g. images below the cursor, where chat has no room)
+     */
+    chatExplosions?: ChatExplosionSettings;
+}
 
 export interface ExtensionConfig extends ThemeConfig {
     enabled?: boolean;

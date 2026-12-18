@@ -37,11 +37,12 @@ export class StatusBarComboMeter implements Plugin<EditorComboMeterConfig> {
     }
 
     public onDidChangeConfiguration = (config: EditorComboMeterConfig) => {
-        if (this.config?.enableComboCounter === config.enableComboCounter) {
+        const oldEnableComboCounter = this.config?.enableComboCounter;
+        this.config = config;
+
+        if (this.config.enableComboCounter === oldEnableComboCounter) {
             return;
         }
-
-        this.config = config;
 
         if (this.config.enableComboCounter) {
             this.activate();
@@ -55,14 +56,20 @@ export class StatusBarComboMeter implements Plugin<EditorComboMeterConfig> {
             return;
         }
         this.statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
-        this.statusBarItem.show();
     }
 
     private updateStatusBar = (combo: number, powermode?: boolean) => {
         if (!this.statusBarItem) {
             return;
         }
+
+        if (combo < Math.max(1, this.config.comboCounterThreshold)) {
+            this.statusBarItem.hide();
+            return;
+        }
+
         const prefix = powermode ? 'POWER MODE!!! ' : '';
         this.statusBarItem.text = `${prefix}Combo: ${combo}`;
+        this.statusBarItem.show();
     }
 }

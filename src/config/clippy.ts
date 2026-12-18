@@ -21,4 +21,11 @@ export const Clippy: ThemeConfig = {
         [CSS_LEFT]: "1ch",
         [CSS_TOP]: "1em",
     },
+    // In chat nothing below the line being written can be seen, so Clippy stands next to it instead
+    chatExplosions: {
+        customCss: {
+            [CSS_LEFT]: "1ch",
+            [CSS_TOP]: "-1.6rem",
+        },
+    },
 }

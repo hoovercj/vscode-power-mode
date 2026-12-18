@@ -6,9 +6,12 @@ export const ConfigurationKeys = [
     "combo.timeout",
     "combo.counterEnabled",
     "combo.counterSize",
+    "combo.counterThreshold",
     "combo.timerEnabled",
+    "combo.legacyMode",
     "shake.enabled",
     "shake.intensity",
+    "shake.legacyMode",
     "explosions.enabled",
     "explosions.maxExplosions",
     "explosions.size",
@@ -19,7 +22,11 @@ export const ConfigurationKeys = [
     "explosions.gifMode",
     "explosions.explosionOrder",
     "explosions.duration",
-    "explosions.customCss"
+    "explosions.customCss",
+    "chat.enabled",
+    "chat.explosions",
+    "chat.glow",
+    "chat.textOnly"
 ] as const;
 
 export type ConfigurationKeys =  typeof ConfigurationKeys[number];
