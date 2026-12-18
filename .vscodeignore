@@ -7,3 +7,6 @@ src/**
 .gitignore
 tsconfig.json
 vsc-extension-quickstart.md
+# The README's images are loaded from GitHub, so only the icon is packaged
+images/**
+!images/icon.png

@@ -3,6 +3,7 @@ import { getConfigValue, isConfigSet } from '../config/config';
 import { Plugin, PowermodeChangeTextDocumentEventData } from '../plugin';
 import { ComboFeatureConfig, ComboLocation, ComboLocationConfig, ComboPluginConfig } from './config';
 import { EditorComboMeter } from './editor-combo-meter';
+import { LegacyEditorComboMeter } from './legacy-editor-combo-meter';
 import { StatusBarComboMeter } from './status-bar/status-bar-combo-meter';
 import { StatusBarTimer } from './status-bar/status-bar-timer';
 
@@ -13,20 +14,23 @@ export class ComboPlugin implements Plugin {
 
     public onDidChangeConfiguration = (config: vscode.WorkspaceConfiguration) => {
         const oldLocation = this.config?.comboLocation ?? "off";
+        const oldLegacyMode = this.config?.legacyMode;
 
         this.config = {
             comboLocation: comboLocationConfigToComboLocation(getConfigValue<ComboLocationConfig>("combo.location", config)),
             enableComboTimer: comboFeatureConfigToBoolean(getConfigValue<ComboFeatureConfig>("combo.timerEnabled", config)),
             enableComboCounter: comboFeatureConfigToBoolean(getConfigValue<ComboFeatureConfig>("combo.counterEnabled", config)),
             comboCounterSize: getConfigValue<number>("combo.counterSize", config),
+            comboCounterThreshold: getConfigValue<number>("combo.counterThreshold", config),
+            legacyMode: getConfigValue<boolean>("combo.legacyMode", config),
         }
 
-        if (this.config.comboLocation !== oldLocation) {
+        if (this.config.comboLocation !== oldLocation || this.config.legacyMode !== oldLegacyMode) {
             this.dispose();
 
             switch (this.config.comboLocation) {
                 case 'editor':
-                    this.plugins.push(new EditorComboMeter());
+                    this.plugins.push(this.config.legacyMode ? new LegacyEditorComboMeter() : new EditorComboMeter());
                     break;
                 case 'statusbar':
                     this.plugins.push(new StatusBarComboMeter(), new StatusBarTimer());

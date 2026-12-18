@@ -1,49 +1,39 @@
 import * as vscode from 'vscode';
 import { Plugin, PowermodeChangeTextDocumentEventData } from '../plugin';
 import { ComboPluginConfig } from './config';
+import { createPseudoElementDecoration, createStickyScrollDecoration, getMeterTop, objectToCssString, replaceDecoration } from './editor-decorations';
 
-export type EditorComboMeterConfig = Pick<ComboPluginConfig, "enableComboCounter" | "enableComboTimer" | "comboCounterSize">;
+export type EditorComboMeterConfig = Pick<ComboPluginConfig, "enableComboCounter" | "enableComboTimer" | "comboCounterSize" | "comboCounterThreshold">;
 
+/**
+ * Shows the combo counter and timer in the top right corner of the editor.
+ *
+ * The meter is drawn as an animated SVG image. It is rendered once per keystroke (or when the editor scrolls),
+ * and the image animates the timer and the counter by itself, instead of the extension recreating decorations
+ * on every animation frame.
+ */
 export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
 
     private disposables: vscode.Disposable[] = [];
     private config: EditorComboMeterConfig | undefined;
-    private comboTimerDecoration: vscode.TextEditorDecorationType;
-    private comboCountDecoration: vscode.TextEditorDecorationType;
+    private decoration: vscode.TextEditorDecorationType | undefined;
+    private renderedEditor: vscode.TextEditor | undefined;
+    private renderedRange: vscode.Range | undefined;
 
-    private renderedRange: vscode.Range = undefined;
-    private renderedComboCount: number = undefined;
-    private combo: number = 0;
-    private isPowermodeActive: boolean = false;
-    private initialPowermodeCombo: number = 0;
+    private combo = 0;
+    private isPowermodeActive = false;
+    private initialPowermodeCombo = 0;
 
     private timerDurationInMilliseconds = 0;
     private timerExpirationTimestampInMilliseconds = 0;
-    private readonly TIMER_UPDATE_INTERVAL = 50;
-
-    private comboTimerDecorationTimer: NodeJS.Timer;
-    private comboCountAnimationTimer: NodeJS.Timer;
-
-    private static readonly DEFAULT_CSS = EditorComboMeter.objectToCssString({
-        position: 'absolute',
-        // NOTE: This positions the element off the screen when there is horizontal scroll
-        // so this feature works best when "word wrap" is enabled.
-        // Using "5vw" instead did not limit the position to the viewable width.
-        right: "5%",
-        top: "20px",
-
-        ['font-family']: "monospace",
-        ['font-weight']: "900",
-
-        // NOTE: Suggestion UI will still appear on top of the combo, but that is probaly a good thing
-        // so the extension doesn't interfere with actual usage of the product
-        ['z-index']: 1,
-        ['pointer-events']: 'none',
-        ["text-align"]: "center",
-    });
 
     constructor() {
-        this.activate();
+        this.disposables.push(createStickyScrollDecoration());
+        this.disposables.push(vscode.window.onDidChangeTextEditorVisibleRanges(e => {
+            if (e.textEditor === this.renderedEditor) {
+                this.render(e.textEditor, false);
+            }
+        }));
     }
 
     private get enabled(): boolean {
@@ -75,223 +65,184 @@ export class EditorComboMeter implements Plugin<EditorComboMeterConfig> {
     public onDidChangeTextDocument = (data: PowermodeChangeTextDocumentEventData, event: vscode.TextDocumentChangeEvent) => {
         this.combo = data.currentCombo;
         this.timerDurationInMilliseconds = data.comboTimeout * 1000;
-        this.timerExpirationTimestampInMilliseconds = new Date().getTime() + this.timerDurationInMilliseconds;
+        this.timerExpirationTimestampInMilliseconds = Date.now() + this.timerDurationInMilliseconds;
         this.isPowermodeActive = data.isPowermodeActive;
-        this.updateDecorations(data.activeEditor);
+        this.render(data.activeEditor, true);
     }
 
     public onDidChangeConfiguration = (config: ComboPluginConfig) => {
-        const oldEnableComboCounter = this.config?.enableComboCounter;
-        const oldEnableComboTimer = this.config?.enableComboTimer;
-        const oldComboCounterSize = this.config?.comboCounterSize;
-
+        const oldConfig = this.config;
         this.config = config;
 
         if (
-            this.config.enableComboCounter === oldEnableComboCounter &&
-            this.config.enableComboTimer === oldEnableComboTimer &&
-            this.config.comboCounterSize === oldComboCounterSize
+            config.enableComboCounter !== oldConfig?.enableComboCounter ||
+            config.enableComboTimer !== oldConfig?.enableComboTimer ||
+            config.comboCounterSize !== oldConfig?.comboCounterSize
         ) {
-            return;
+            this.removeDecorations();
         }
-
-        this.removeDecorations();
-    }
-
-    private activate = () => {
-        this.disposables.push(vscode.window.onDidChangeTextEditorVisibleRanges((e: vscode.TextEditorVisibleRangesChangeEvent) => {
-            this.updateDecorations(e.textEditor);
-        }));
     }
 
     private removeDecorations = () => {
-        this.renderedComboCount = 0;
+        this.decoration?.dispose();
+        this.decoration = undefined;
+        this.renderedEditor = undefined;
         this.renderedRange = undefined;
-
-        if (this.comboCountDecoration) {
-            this.comboCountDecoration.dispose();
-            this.comboCountDecoration = null;
-        }
-
-        if (this.comboCountAnimationTimer) {
-            clearTimeout(this.comboCountAnimationTimer);
-            this.comboCountAnimationTimer = null;
-        }
-
-        if (this.comboTimerDecoration) {
-            this.comboTimerDecoration.dispose();
-            this.comboTimerDecoration = null;
-        }
-
-        if (this.comboTimerDecorationTimer) {
-            clearInterval(this.comboTimerDecorationTimer);
-            this.comboTimerDecorationTimer = null;
-        }
     }
 
-    private updateDecorations = (editor: vscode.TextEditor) => {
+    /**
+     * @param isNewKeystroke Whether to replay the counter's "pop" animation. Otherwise the meter is only moved,
+     * e.g. because the editor scrolled, and the timer continues from where it is.
+     */
+    private render = (editor: vscode.TextEditor, isNewKeystroke: boolean) => {
         if (!this.enabled) {
             return;
         }
 
-        const firstVisibleRange = editor.visibleRanges.sort().find(range => !range.isEmpty);
+        const firstVisibleRange = editor.visibleRanges.find(range => !range.isEmpty);
+        const timeLeft = this.timerExpirationTimestampInMilliseconds - Date.now();
+        const showTimer = this.config.enableComboTimer && this.timerDurationInMilliseconds > 0 && timeLeft > 0;
+        const showCounter = this.config.enableComboCounter;
 
-        if (!firstVisibleRange || this.combo < 1) {
+        if (!firstVisibleRange || this.combo < Math.max(1, this.config.comboCounterThreshold) || (!showTimer && !showCounter)) {
             this.removeDecorations();
             return;
         }
 
-        const position = firstVisibleRange.start;
-        const range = new vscode.Range(position, position);
-
-        if (this.combo !== this.renderedComboCount || !range.isEqual(this.renderedRange)) {
-            this.renderedComboCount = this.combo;
-            this.renderedRange = range;
-            const ranges = [range];
-            this.createComboCountDecoration(this.combo, ranges, editor);
-            this.createComboTimerDecoration(ranges, editor);
-        }
-
-    }
-
-    private getSharedStyles = (comboCount: number, frameCount = 0): { textSize: string, color: string } => {
-        // Because the size and color do not start to change until Power Mode starts, we cannot use the raw "count" to calculate those values
-        // or else there will be a large jump when powermode activates, so instead use the value relative to the combo at which Power Mode started.
-        const powerModeCombo = this.isPowermodeActive ? comboCount - this.initialPowermodeCombo : 0;
-
-        const baseTextSize = this.config.comboCounterSize;
-        const styleCount = Math.min(powerModeCombo, 25);
-        // TODO: Explain how this formula works
-        const textSize = this.isPowermodeActive ? ((styleCount * baseTextSize) / 100 * Math.pow(0.5, frameCount * 0.2) + baseTextSize) : baseTextSize;
-        // Only change color in power mode
-        const color = `hsl(${(100 - (this.isPowermodeActive ? powerModeCombo : 0) * 1.2)}, 100%, 45%)`;
-
-        return { textSize: `${textSize}em`, color};
-    }
-
-    private createComboTimerDecoration(ranges: vscode.Range[], editor: vscode.TextEditor = vscode.window.activeTextEditor) {
-        clearTimeout(this.comboTimerDecorationTimer);
-
-        if (!this.config.enableComboTimer) {
+        const range = new vscode.Range(firstVisibleRange.start, firstVisibleRange.start);
+        if (!isNewKeystroke && editor === this.renderedEditor && range.isEqual(this.renderedRange)) {
             return;
         }
 
-        const updateComboTimerDecoration = () => {
-            const timeLeft = this.timerExpirationTimestampInMilliseconds - new Date().getTime();
+        // Because the size and color do not start to change until Power Mode starts, the raw combo can't be used to calculate them
+        // or else there would be a large jump when Power Mode starts, so use the combo relative to the one at which Power Mode started.
+        const powermodeCombo = this.isPowermodeActive ? this.combo - this.initialPowermodeCombo : 0;
+        const options: ComboMeterImageOptions = {
+            counter: showCounter ? `${this.combo}×` : undefined,
+            timer: showTimer ? { timeLeft, duration: this.timerDurationInMilliseconds } : undefined,
+            color: `hsl(${100 - powermodeCombo * 1.2}, 100%, 45%)`,
+            // The counter grows by up to 25% when a key is pressed in Power Mode, and then shrinks back
+            popScale: this.isPowermodeActive && isNewKeystroke ? 1 + Math.min(powermodeCombo, 25) / 100 : 1,
+        };
 
-            if (timeLeft <= 0) {
-                clearTimeout(this.comboTimerDecorationTimer);
-                this.comboTimerDecoration?.dispose();
-                return;
-            }
-
-            const timerWidth = (timeLeft / this.timerDurationInMilliseconds) * 1.5;
-
-            const { textSize, color } = this.getSharedStyles(this.combo);
-
-            const baseCss = EditorComboMeter.objectToCssString({
-                ["font-size"]: textSize,
-                ["box-shadow"]: `0px 0px 15px ${color}`,
+        const createMeterCss = (lightTheme: boolean) => {
+            const image = createComboMeterImage({ ...options, lightTheme });
+            return objectToCssString({
+                content: '""',
+                position: 'absolute',
+                // The image is sized in units of its font size, which is relative to the editor's font size
+                ['font-size']: `${this.config.comboCounterSize}em`,
+                // NOTE: This positions the element off the screen when there is horizontal scroll
+                // so this feature works best when "word wrap" is enabled.
+                // The image has padding for the glow, so it is moved by that much to align its content.
+                right: `calc(5% - ${image.padding}em)`,
+                top: getMeterTop(`20px - ${image.padding}em`),
+                width: `${image.width}em`,
+                height: `${image.height}em`,
+                ['background-image']: `url("${image.uri}")`,
+                ['background-size']: '100% 100%',
+                ['background-repeat']: 'no-repeat',
+                // NOTE: Suggestion UI will still appear on top of the combo, but that is probably a good thing
+                // so the extension doesn't interfere with actual usage of the product
+                ['z-index']: 1,
+                ['pointer-events']: 'none',
             });
+        };
 
-            const lightThemeCss = EditorComboMeter.objectToCssString({
-                // Because the text is a very light color, a colored stroke is needed
-                // to make it stand out sufficiently on a light theme
-                ["border"]: `2px solid ${color}`,
-            });
+        const decoration = vscode.window.createTextEditorDecorationType({
+            ...createPseudoElementDecoration("::after", createMeterCss(false)),
+            isWholeLine: true,
+            rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
+            light: createPseudoElementDecoration("::after", createMeterCss(true)),
+        });
 
-            const createComboTimerBeforeDecoration = (lightTheme?: boolean): vscode.DecorationRenderOptions => {
-                return {
-                    before: {
-                        contentText: "",
-                        backgroundColor: "white",
-                        width: `${timerWidth}em`,
-                        color: "white",
-                        height: "8px",
-                        textDecoration: `none; ${EditorComboMeter.DEFAULT_CSS} ${baseCss} ${lightTheme ? lightThemeCss : ""}`,
-                    }
-                }
-            };
+        this.decoration = replaceDecoration(editor, this.decoration, decoration, [range]);
+        this.renderedEditor = editor;
+        this.renderedRange = range;
+    }
+}
 
-            this.comboTimerDecoration?.dispose();
-            this.comboTimerDecoration = vscode.window.createTextEditorDecorationType({
-                // Decorations cannot use the same pseudoelement
-                ...createComboTimerBeforeDecoration(),
-                rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
-                light: createComboTimerBeforeDecoration(true),
-            });
+interface ComboMeterImageOptions {
+    /** The counter text, or undefined to hide the counter */
+    counter: string | undefined;
+    /** The remaining and total time of the combo in milliseconds, or undefined to hide the timer */
+    timer: { timeLeft: number, duration: number } | undefined;
+    /** The color of the glow, and of the outline in light themes */
+    color: string;
+    /** The scale the counter animates from when it "pops" */
+    popScale: number;
+    lightTheme?: boolean;
+}
 
-            editor.setDecorations(this.comboTimerDecoration, ranges);
-        }
+interface ComboMeterImage {
+    uri: string;
+    /** The size of the image and of its padding, in units of the counter's font size (em) */
+    width: number;
+    height: number;
+    padding: number;
+}
 
-        this.comboTimerDecorationTimer = setInterval(updateComboTimerDecoration, this.TIMER_UPDATE_INTERVAL);
+// The image's coordinates use 100 units per em of the counter's font size.
+const PADDING = 40; // Room for the glow
+const TIMER_WIDTH = 150;
+const TIMER_HEIGHT = 20;
+const COUNTER_TOP = 50;
+const COUNTER_HEIGHT = 120;
+const COUNTER_BASELINE = 90;
+// Slightly wider than most monospace fonts so the counter isn't cut off
+const COUNTER_CHARACTER_WIDTH = 65;
+const POP_DURATION = "0.5s";
+
+let imageId = 0;
+
+/**
+ * Draws the meter as an SVG image that animates itself: the timer shrinks until the combo times out,
+ * and the counter shrinks back to its normal size after it "pops".
+ */
+function createComboMeterImage({ counter, timer, color, popScale, lightTheme }: ComboMeterImageOptions): ComboMeterImage {
+    // Because the text is a very light color, a colored outline is needed
+    // to make it stand out sufficiently on a light theme
+    const outline = lightTheme ? ` stroke="${color}" stroke-width="5"` : "";
+
+    const counterWidth = counter ? Math.ceil(counter.length * COUNTER_CHARACTER_WIDTH * popScale) : 0;
+    const right = PADDING + Math.max(counterWidth, timer ? TIMER_WIDTH : 0);
+    const width = right + PADDING;
+    const height = PADDING + (counter ? COUNTER_TOP + Math.ceil(COUNTER_HEIGHT * popScale) : TIMER_HEIGHT) + PADDING;
+
+    const parts: string[] = [];
+
+    if (timer) {
+        const timerWidth = TIMER_WIDTH * timer.timeLeft / timer.duration;
+        const duration = `${Math.round(timer.timeLeft)}ms`;
+        parts.push(
+            `<rect x="${right - timerWidth}" y="${PADDING}" width="${timerWidth}" height="${TIMER_HEIGHT}" fill="white"${outline}>` +
+            `<animate attributeName="width" from="${timerWidth}" to="0" dur="${duration}" fill="freeze"/>` +
+            `<animate attributeName="x" from="${right - timerWidth}" to="${right}" dur="${duration}" fill="freeze"/>` +
+            `</rect>`);
     }
 
-    private createComboCountDecoration = (count: number, ranges: vscode.Range[], editor: vscode.TextEditor = vscode.window.activeTextEditor) => {
-        clearTimeout(this.comboCountAnimationTimer);
-
-        if (!this.config.enableComboCounter) {
-            return;
-        }
-
-        const animateComboCountDecoration = (frameCount: number) => {
-            this.comboCountDecoration?.dispose();
-
-            const { textSize, color } = this.getSharedStyles(count, frameCount);
-
-            const baseCss = EditorComboMeter.objectToCssString({
-                ["font-size"]: textSize,
-                ["text-shadow"]: `0px 0px 15px ${color}`,
-            });
-
-            const lightThemeCss = EditorComboMeter.objectToCssString({
-                // Because the text is a very light color, a colored stroke is needed
-                // to make it stand out sufficiently on a light theme
-                ["-webkit-text-stroke"]: `2px ${color}`,
-            });
-
-            const createComboCountAfterDecoration = (lightTheme?: boolean): vscode.DecorationRenderOptions => {
-                return {
-                    after: {
-                        margin: "0.5em 0 0 0",
-                        contentText: `${count}×`,
-                        color: "#FFFFFF",
-                        textDecoration: `none; ${EditorComboMeter.DEFAULT_CSS} ${baseCss} ${lightTheme ? lightThemeCss : ""}`,
-                    }
-                };
-            }
-
-            this.comboCountDecoration = vscode.window.createTextEditorDecorationType({
-                // Note: Different decorations cannot use the same pseudoelement
-                ...createComboCountAfterDecoration(),
-                rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
-                light: createComboCountAfterDecoration(true),
-            });
-
-            editor.setDecorations(this.comboCountDecoration, ranges);
-
-            // Only animate in power mode
-            if (this.isPowermodeActive && frameCount < 100) {
-                this.comboCountAnimationTimer = setTimeout(() => {
-                    animateComboCountDecoration(frameCount + 1);
-                },
-                // Ease-out the animation
-                20 + (0.5 * frameCount));
-            }
-        }
-
-        animateComboCountDecoration(0);
+    if (counter) {
+        // Scale the counter around its top right corner so it grows down and to the left like the rest of the meter
+        const pop = popScale > 1
+            ? `<animateTransform attributeName="transform" type="scale" values="${popScale};1" keyTimes="0;1" calcMode="spline" keySplines="0.2 0.8 0.2 1" dur="${POP_DURATION}" fill="freeze"/>`
+            : "";
+        parts.push(
+            `<g transform="translate(${right} ${PADDING + COUNTER_TOP})"><g>${pop}` +
+            `<text y="${COUNTER_BASELINE}" text-anchor="end" font-family="monospace" font-weight="900" font-size="100" fill="white"${outline}>${counter}</text>` +
+            `</g></g>`);
     }
 
-    private static objectToCssString(settings: any): string {
-        let value = '';
-        const cssString = Object.keys(settings).map(setting => {
-            value = settings[setting];
-            if (typeof value === 'string' || typeof value === 'number') {
-                return `${setting}: ${value};`
-            }
-        }).join(' ');
+    // The id makes every image unique, so each one starts its animations from the beginning
+    const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><!--${imageId++}-->` +
+        `<defs><filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">` +
+        `<feDropShadow dx="0" dy="0" stdDeviation="18" flood-color="${color}"/></filter></defs>` +
+        `<g filter="url(#glow)">${parts.join("")}</g></svg>`;
 
-        return cssString;
-    }
+    return {
+        uri: `data:image/svg+xml,${encodeURIComponent(svg)}`,
+        width: width / 100,
+        height: height / 100,
+        padding: PADDING / 100,
+    };
 }
