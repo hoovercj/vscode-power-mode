@@ -1,0 +1,83 @@
+{
+  "name": "powermode-chat-fixture",
+  "displayName": "Power Mode chat fixture",
+  "description": "Test-only extension for the chat smoke test: a chat participant that streams a scripted response (with a tool call) and a fake language model, so no sign-in is needed",
+  "version": "0.0.1",
+  "publisher": "powermode-test",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "enabledApiProposals": [
+    "chatParticipantPrivate",
+    "chatParticipantAdditions"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "chatParticipants": [
+      {
+        "id": "powermode-test.fixture",
+        "name": "fixture",
+        "fullName": "Power Mode fixture",
+        "description": "Streams a scripted response",
+        "isSticky": true
+      }
+    ],
+    "languageModelChatProviders": [
+      {
+        "vendor": "powermode-test",
+        "displayName": "Power Mode fixture"
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "powermode_fixture_lookup",
+        "displayName": "Look up Power Mode",
+        "toolReferenceName": "powermodeLookup",
+        "modelDescription": "Looks up facts about Power Mode",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "powermode_fixture_charge",
+        "displayName": "Charge the combo meter",
+        "toolReferenceName": "powermodeCharge",
+        "modelDescription": "Charges the combo meter",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "powermode_fixture_wait",
+        "displayName": "Wait for more power",
+        "toolReferenceName": "powermodeWait",
+        "modelDescription": "Waits for more power",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  }
+}
