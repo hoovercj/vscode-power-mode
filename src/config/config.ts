@@ -32,7 +32,7 @@ export function getDeprecatedConfigValue<V>(key: DeprecatedConfigurationKeys, vs
 function getConfigValueCore<V>(key: ConfigurationKeys | DeprecatedConfigurationKeys, vscodeConfig: WorkspaceConfiguration, themeConfig: any = {}): V {
     // If the config is explicitly set, use that value
     if (isConfigSet(key, vscodeConfig)) {
-        return vscodeConfig.get<V>(key);
+        return vscodeConfig.get<V>(key) as V;
     }
 
     // Use the themeConfig value if set,
@@ -42,15 +42,17 @@ function getConfigValueCore<V>(key: ConfigurationKeys | DeprecatedConfigurationK
     }
 
     // Fall back to the package.json default value
-    // as a last resort
-    return vscodeConfig.get<V>(key);
+    // as a last resort (every setting has a default there)
+    return vscodeConfig.get<V>(key) as V;
 }
 
 export type InspectConfigData = ConfigurationTarget | false;
 
 export function isConfigSet(key: ConfigurationKeys | DeprecatedConfigurationKeys, config: WorkspaceConfiguration): ConfigurationTarget | false {
     const inspectionResults = config.inspect(key);
-    if (!isNullOrUndefined(inspectionResults.workspaceFolderValue)) {
+    if (!inspectionResults) {
+        return false;
+    } else if (!isNullOrUndefined(inspectionResults.workspaceFolderValue)) {
         return ConfigurationTarget.WorkspaceFolder;
     } else if (!isNullOrUndefined(inspectionResults.workspaceValue)) {
         return ConfigurationTarget.Workspace;

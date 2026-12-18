@@ -16,7 +16,7 @@ export class ComboPlugin implements Plugin {
         const oldLocation = this.config?.comboLocation ?? "off";
         const oldLegacyMode = this.config?.legacyMode;
 
-        this.config = {
+        const newConfig: ComboPluginConfig = this.config = {
             comboLocation: comboLocationConfigToComboLocation(getConfigValue<ComboLocationConfig>("combo.location", config)),
             enableComboTimer: comboFeatureConfigToBoolean(getConfigValue<ComboFeatureConfig>("combo.timerEnabled", config)),
             enableComboCounter: comboFeatureConfigToBoolean(getConfigValue<ComboFeatureConfig>("combo.counterEnabled", config)),
@@ -25,12 +25,12 @@ export class ComboPlugin implements Plugin {
             legacyMode: getConfigValue<boolean>("combo.legacyMode", config),
         }
 
-        if (this.config.comboLocation !== oldLocation || this.config.legacyMode !== oldLegacyMode) {
+        if (newConfig.comboLocation !== oldLocation || newConfig.legacyMode !== oldLegacyMode) {
             this.dispose();
 
-            switch (this.config.comboLocation) {
+            switch (newConfig.comboLocation) {
                 case 'editor':
-                    this.plugins.push(this.config.legacyMode ? new LegacyEditorComboMeter() : new EditorComboMeter());
+                    this.plugins.push(newConfig.legacyMode ? new LegacyEditorComboMeter() : new EditorComboMeter());
                     break;
                 case 'statusbar':
                     this.plugins.push(new StatusBarComboMeter(), new StatusBarTimer());
@@ -38,12 +38,12 @@ export class ComboPlugin implements Plugin {
             }
         }
 
-        this.plugins.forEach(plugin => plugin.onDidChangeConfiguration(this.config));
+        this.plugins.forEach(plugin => plugin.onDidChangeConfiguration(newConfig));
     }
 
     public dispose(): void {
-        while (this.plugins.length > 0) {
-            this.plugins.shift().dispose();
+        for (const plugin of this.plugins.splice(0)) {
+            plugin.dispose();
         }
     }
 

@@ -19,7 +19,7 @@ const UNSHAKE_DELAY = 1000;
 
 export class ScreenShaker implements Plugin {
     private shaker: Shaker | undefined;
-    private unshakeTimeout: NodeJS.Timeout;
+    private unshakeTimeout: NodeJS.Timeout | undefined;
     private config: ScreenShakerConfig = {} as ScreenShakerConfig;
 
     constructor(public themeConfig: ThemeConfig) {}
@@ -60,7 +60,7 @@ export class ScreenShaker implements Plugin {
             "shake.legacyMode": getConfigValue<boolean>('shake.legacyMode', config, this.themeConfig),
         };
 
-        const changed = Object.keys(newConfig).some(key => this.config[key] !== newConfig[key]);
+        const changed = (Object.keys(newConfig) as (keyof ScreenShakerConfig)[]).some(key => this.config[key] !== newConfig[key]);
         if (!changed) {
             return;
         }
@@ -72,7 +72,7 @@ export class ScreenShaker implements Plugin {
             return;
         }
 
-        const intensity = this.config["shake.intensity"];
+        const intensity = this.config["shake.intensity"] ?? 0;
         this.shaker = this.config["shake.legacyMode"] ? new LegacyShaker(intensity) : new TranslateShaker(intensity);
     }
 }
