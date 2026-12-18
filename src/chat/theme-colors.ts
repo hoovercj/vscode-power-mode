@@ -240,7 +240,7 @@ function getScopeColor(rules: TokenRule[], scope: string): string | undefined {
 
 function parseColor(color: string): number[] | undefined {
     const hex = getHexDigits(color);
-    return hex && [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+    return hex ? [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16)) : undefined;
 }
 
 // The digits of a hex color in the long form (6 or 8 digits)

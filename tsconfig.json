@@ -8,11 +8,8 @@
             "node",
             "mocha"
         ],
-        // TypeScript 6+ is strict by default, which the code isn't written for yet
-        "strict": false,
         "sourceMap": true,
-        "rootDir": ".",
-        "alwaysStrict": true
+        "rootDir": "."
     },
     "exclude": [
         "node_modules",

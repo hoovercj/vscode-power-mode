@@ -6,9 +6,9 @@ export class StatusBarTimer implements Plugin<EditorComboMeterConfig> {
 
     private config: EditorComboMeterConfig | undefined;
     private secondsRemaining = 0;
-    private progressDisposer: () => void;
-    private timerHandle: NodeJS.Timeout;
-    private active: boolean;
+    private progressDisposer: (() => void) | undefined;
+    private timerHandle: NodeJS.Timeout | undefined;
+    private active = false;
 
     public onDidChangeConfiguration = (config: EditorComboMeterConfig) => {
         const oldEnableComboTimer = this.config?.enableComboTimer;
@@ -94,12 +94,12 @@ export class StatusBarTimer implements Plugin<EditorComboMeterConfig> {
      * Disposes the progress and clears the timer that controls it
      */
     private stopTimer = () => {
-        this.active = null;
+        this.active = false;
         clearInterval(this.timerHandle);
-        this.timerHandle = null;
+        this.timerHandle = undefined;
         if (this.progressDisposer) {
             this.progressDisposer();
-            this.progressDisposer = null;
+            this.progressDisposer = undefined;
         }
     }
 
