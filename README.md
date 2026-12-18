@@ -128,6 +128,8 @@ If you can provide some lightweight, attractive gifs that improve how power mode
 * Thanks to [@horvay](https://github.com/horvay) for giving me ideas to get around the limitations I had in v0.0.1
 
 ## Changelog:
+- v4.0.1
+  - Added a link to support Power Mode on Ko-fi
 - v4.0.0
   - Added Power Mode for AI chat! Explosions follow along as responses stream in to the Chat view, Quick Chat, and the Agents window, and new text glows with the colors of your theme
   - Added the `sparks` preset
