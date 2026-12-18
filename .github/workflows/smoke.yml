@@ -1,0 +1,154 @@
+name: Smoke tests
+
+# Checks that Power Mode still works in the latest VS Code Insiders (and stable), because it depends on VS Code's
+# internal DOM and CSS, which can change in any build. Runs weekly and by hand, and on Dependabot's pull requests,
+# which are merged when the tests pass (except major updates).
+on:
+  schedule:
+    # Mondays at 06:00 UTC
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      report:
+        description: Open (or close) the insiders-smoke issue like a scheduled run
+        type: boolean
+        default: false
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: VS Code ${{ matrix.vscode }}
+    # Pull requests only run for Dependabot
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A broken Insiders build shouldn't block Dependabot's updates
+    continue-on-error: ${{ matrix.vscode == 'insiders' && github.event_name == 'pull_request' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        vscode: [insiders, stable]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Package
+        run: npx vsce package --out power-mode.vsix
+      - name: Week
+        id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      # The downloaded VS Code, so retries in the same week don't download it again (but every week gets a new Insiders)
+      - uses: actions/cache@v6
+        with:
+          path: .vscode-test
+          key: vscode-${{ matrix.vscode }}-${{ steps.week.outputs.week }}
+      - name: Extension tests
+        id: extension-tests
+        run: xvfb-run -a node test/run-tests.js --vscode ${{ matrix.vscode }}
+      - name: UI smoke test
+        if: success() || failure()
+        run: xvfb-run -a node test/smoke/smoke.js --vscode ${{ matrix.vscode }} --out test-results/${{ matrix.vscode }}
+      - name: Summary
+        if: always()
+        env:
+          EXTENSION_TESTS: ${{ steps.extension-tests.outcome }}
+          VSCODE: ${{ matrix.vscode }}
+        run: |
+          mkdir -p "test-results/$VSCODE"
+          echo "$EXTENSION_TESTS" > "test-results/$VSCODE/extension-tests"
+          echo "Extension tests: $EXTENSION_TESTS" >> "$GITHUB_STEP_SUMMARY"
+          cat test-results/*/report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-${{ matrix.vscode }}
+          path: test-results
+          if-no-files-found: ignore
+
+  # Keeps one open issue while the scheduled tests fail on Insiders, and closes it when they pass again
+  report:
+    needs: test
+    if: always() && (github.event_name == 'schedule' || inputs.report)
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: smoke-*
+          path: results
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          label=insiders-smoke
+          gh label create "$label" --color d93f0b --description "Power Mode is broken in VS Code Insiders" 2>/dev/null || true
+
+          # The result of each VS Code version, from its smoke test report (missing if the job failed before it)
+          summary=""
+          failed=false
+          for vscode in insiders stable; do
+            report="results/smoke-$vscode/$vscode/report.json"
+            extension_tests=$(cat "results/smoke-$vscode/$vscode/extension-tests" 2>/dev/null || echo unknown)
+            if [ "$extension_tests" != success ]; then
+              summary+="- ❌ $vscode: the extension tests didn't pass ($extension_tests)"$'\n'
+              [ "$vscode" = insiders ] && failed=true
+            fi
+            if [ -f "$report" ]; then
+              version=$(jq -r '.vscodeVersion // "unknown"' "$report")
+              if [ "$(jq -r '.passed' "$report")" = "true" ]; then
+                summary+="- ✅ $vscode ($version)"$'\n'
+              else
+                summary+="- ❌ $vscode ($version): $(jq -r '[.checks[] | select(.required and (.ok | not)) | .name] | join(", ")' "$report")"$'\n'
+                [ "$vscode" = insiders ] && failed=true
+              fi
+            else
+              summary+="- ❌ $vscode: the tests didn't get to the smoke test (see the run)"$'\n'
+              [ "$vscode" = insiders ] && failed=true
+            fi
+          done
+
+          issue=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
+          if [ "$failed" = true ]; then
+            body="Power Mode's smoke tests failed on VS Code Insiders: $RUN_URL"$'\n\n'"$summary"$'\n'"If stable passes, a change in Insiders probably broke Power Mode. The run's artifacts have screenshots, the generated CSS and the chat DOM."
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "$body"
+            else
+              gh issue create --title "Smoke tests fail on VS Code Insiders" --label "$label" --body "$body"
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "The smoke tests pass on Insiders again: $RUN_URL"$'\n\n'"$summary"
+          fi
+
+  # Merges Dependabot's minor and patch updates when the tests pass. Each merge is also repository activity, which keeps
+  # GitHub from disabling the weekly schedule.
+  merge:
+    needs: test
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: dependabot/fetch-metadata@v3
+        id: metadata
+      - name: Merge
+        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --merge "$PR_URL"

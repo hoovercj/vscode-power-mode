@@ -3,6 +3,7 @@
 .github/**
 out/test/**
 test/**
+test-results/**
 src/**
 **/*.map
 .gitignore
