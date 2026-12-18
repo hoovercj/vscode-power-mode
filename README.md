@@ -120,6 +120,11 @@ Power Mode should work great right out of the box, but if it doesn't I've tried 
 ## Help Wanted:
 If you can provide some lightweight, attractive gifs that improve how power mode looks and performs, I would be happy to include them! Share them [here](https://github.com/hoovercj/vscode-power-mode/issues/1).
 
+## Tests:
+Power Mode relies on VS Code's internals, so a new version of VS Code can break it without warning. To catch that early, [smoke tests](.github/workflows/smoke.yml) run every week against VS Code Insiders and open an issue when something breaks.
+* `npm test` runs the extension tests
+* `npm run test:smoke` launches VS Code, types in an editor and streams a chat response, and checks that the explosions, combo meter, shake, and chat effects all show up. Add `-- --vscode insiders` to test against Insiders
+
 ## Acknowledgements:
 * Thanks to [@ao-shen](https://github.com/ao-shen) for insight into animating size and colors for the combo-meter, and for fixing the combo meter flickering
 * Thanks to [@aantron](https://github.com/aantron) for the combo counter threshold

@@ -1,0 +1,25 @@
+version: 2
+updates:
+  # All of the extension's dependencies are for development (nothing is packaged). Minor and patch updates come as one
+  # pull request, which the smoke tests merge when they pass; major updates come separately, to merge by hand.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      dev-dependencies:
+        update-types: [minor, patch]
+    ignore:
+      # Has to match the minimum VS Code version in "engines", or vsce won't package the extension
+      - dependency-name: "@types/vscode"
+      # Matches the Node.js version of that VS Code version
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        update-types: [minor, patch]
