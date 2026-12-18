@@ -4,8 +4,17 @@
         "target": "es6",
         "outDir": "out",
         "lib": [
-            "es6"
+            "es2020"
         ],
+        // TypeScript 6+ only loads the type packages listed here
+        "types": [
+            "node",
+            "mocha"
+        ],
+        // TypeScript 6+ is strict by default, which the code isn't written for yet
+        "strict": false,
+        // @types/node has to match the Node.js of the oldest supported VS Code, and is older than TypeScript's own types
+        "skipLibCheck": true,
         "sourceMap": true,
         "rootDir": ".",
         "alwaysStrict": true
