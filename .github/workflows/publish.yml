@@ -1,0 +1,53 @@
+name: Publish
+
+# Publishes to the Visual Studio Marketplace with Trusted Publishing (no access token stored in the repository).
+# Runs when a GitHub release is published, or by hand from the Actions tab.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Builds the VSIX without access to the publishing token, so install scripts and the build can't request it
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check that the release matches the version in package.json
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "$version" ]; then
+            echo "::error::Release $TAG doesn't match the version in package.json ($version)"
+            exit 1
+          fi
+      - run: npx vsce package --out power-mode.vsix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: power-mode.vsix
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vsix
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes @vscode/vsce@4.1.1 publish --packagePath power-mode.vsix --oidc
