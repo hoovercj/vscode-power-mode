@@ -2,7 +2,7 @@
   "name": "vscode-power-mode",
   "displayName": "Power Mode",
   "description": "Your code is powerful, unleash it! The extension made popular by Code in the Dark has finally made its way to VS Code.",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "publisher": "hoovercj",
   "icon": "images/icon-large.png",
   "author": {
@@ -291,18 +291,34 @@
           },
           "powermode.chat.explosions": {
             "order": 1,
-            "default": "editor",
-            "markdownDescription": "Explosions at the end of the text being written. `editor` uses the same explosions as the editor. Use an object to customize them, with the same fields as the editor's explosion settings. Fields that aren't set use the editor's values.",
+            "default": "matchEditor",
+            "markdownDescription": "Explosions in chat. `matchEditor` uses the same explosions as the editor, `off` turns them off, and a preset uses that preset in chat. Use an object to change individual settings: it starts from the editor's explosions, or from the `preset` in it, and anything you include overrides them.",
             "oneOf": [
               {
                 "type": "string",
                 "enum": [
-                  "editor",
-                  "off"
+                  "matchEditor",
+                  "off",
+                  "particles",
+                  "fireworks",
+                  "flames",
+                  "magic",
+                  "clippy",
+                  "simple-rift",
+                  "exploding-rift",
+                  "sparks"
                 ],
                 "enumDescriptions": [
                   "Use the same explosions as the editor",
-                  "No explosions in chat"
+                  "No explosions in chat",
+                  "Use the particles preset in chat",
+                  "Use the fireworks preset in chat",
+                  "Use the flames preset in chat",
+                  "Use the magic preset in chat",
+                  "Use the clippy preset in chat",
+                  "Use the simple-rift preset in chat",
+                  "Use the exploding-rift preset in chat",
+                  "Use the sparks preset in chat"
                 ]
               },
               {
@@ -320,7 +336,7 @@
                       "exploding-rift",
                       "sparks"
                     ],
-                    "description": "Use the explosions of a preset"
+                    "description": "Start from this preset instead of the editor's explosions"
                   },
                   "customExplosions": {
                     "type": "array",
@@ -373,10 +389,10 @@
               }
             ]
           },
-          "powermode.chat.completionBurst": {
+          "powermode.chat.glow": {
             "order": 2,
             "default": "on",
-            "markdownDescription": "A burst when a response completes. `on` uses the chat explosion image (or the editor's if chat explosions are `off`), three times bigger. Use an object to customize it, with the same fields as `#powermode.chat.explosions#` except `duration`.",
+            "markdownDescription": "Makes the text of a response glow while it's being written, cycling through the colors of your theme's syntax highlighting. New tool calls and changes of the progress indicator glow too, unless `#powermode.chat.textOnly#` is on. Use an object to customize it. New text also jolts into place, following `#powermode.shake.enabled#` and `#powermode.shake.intensity#`.",
             "oneOf": [
               {
                 "type": "string",
@@ -388,116 +404,50 @@
               {
                 "type": "object",
                 "properties": {
-                  "preset": {
-                    "type": "string",
-                    "enum": [
-                      "particles",
-                      "fireworks",
-                      "flames",
-                      "magic",
-                      "clippy",
-                      "simple-rift",
-                      "exploding-rift",
-                      "sparks"
-                    ],
-                    "description": "Use the explosions of a preset"
-                  },
-                  "customExplosions": {
+                  "colors": {
                     "type": "array",
                     "items": {
                       "type": "string"
                     },
-                    "description": "Images to use, as base64 encoded data URIs or https URLs"
+                    "description": "The colors to cycle through. By default, the colors of your theme's syntax highlighting (keywords, functions, strings, types and numbers)"
                   },
-                  "backgroundMode": {
-                    "type": "string",
-                    "enum": [
-                      "mask",
-                      "image"
-                    ],
-                    "description": "\"mask\" colors the image with the text color, \"image\" shows the image itself"
-                  },
-                  "size": {
+                  "cycle": {
                     "type": "number",
-                    "description": "The width (in ch) and height (in rem) of the image"
+                    "description": "How long the glow takes to change to the next color, in milliseconds",
+                    "default": 800
                   },
-                  "offset": {
+                  "cycleLimit": {
                     "type": "number",
-                    "description": "Moves the image up (higher values) or down (lower values)"
-                  },
-                  "explosionOrder": {
-                    "description": "Which image to use when there are several: a (zero based) index, or \"random\" to pick one",
-                    "oneOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "random",
-                          "sequential"
-                        ]
-                      },
-                      {
-                        "type": "number"
-                      }
-                    ]
-                  },
-                  "customCss": {
-                    "type": "object",
-                    "description": "Additional CSS for the image"
-                  }
-                },
-                "additionalProperties": false
-              }
-            ]
-          },
-          "powermode.chat.flash": {
-            "order": 3,
-            "default": "on",
-            "markdownDescription": "A glow on every new chunk of a response as it streams in, every new tool call, and every change of the progress indicator. Use an object to customize it. The jolt follows `#powermode.shake.enabled#` and `#powermode.shake.intensity#`.",
-            "oneOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "on",
-                  "off"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "color": {
-                    "type": "string",
-                    "description": "The color of the glow",
-                    "default": "#ffd23f"
+                    "description": "How long the glow keeps cycling through the colors while a response is written, in seconds. After that, it stays on the first color. Set to 0 to never cycle",
+                    "default": 3600,
+                    "minimum": 0,
+                    "maximum": 86400
                   },
                   "brightness": {
                     "type": "number",
-                    "description": "How much brighter new text starts",
-                    "default": 2.2
+                    "description": "How much brighter glowing text is",
+                    "default": 1.25
                   },
-                  "glow": {
+                  "size": {
                     "type": "number",
                     "description": "The size of the glow in pixels",
-                    "default": 6
+                    "default": 8
                   },
                   "duration": {
                     "type": "number",
-                    "description": "How long the flash takes to fade, in milliseconds",
-                    "default": 260
-                  },
-                  "customCss": {
-                    "type": "object",
-                    "description": "Additional CSS that new text starts with and fades from"
+                    "description": "How long the glow lasts after the text stops changing, in milliseconds. Set to 0 for it to last until the next text",
+                    "default": 1500
                   }
                 },
                 "additionalProperties": false
               }
             ]
           },
-          "powermode.chat.followActivity": {
-            "order": 4,
+          "powermode.chat.textOnly": {
+            "order": 3,
             "type": "boolean",
-            "default": true,
-            "markdownDescription": "Show chat explosions at whatever a response is doing: next to the progress indicator while it thinks (starting again whenever its label changes) or runs a group of tool calls, at the latest tool call while it runs tools, and at the end of the text while it writes. When off, explosions only show at the text (and explosions with a `duration` of 0 wait next to the progress indicator until the text starts)."
+            "default": false,
+            "markdownDescription": "Only show chat effects on the text of responses. By default, explosions also follow tool calls and the progress indicator while a response thinks, and new tool calls and progress labels glow and jolt too."
           }
         }
       },

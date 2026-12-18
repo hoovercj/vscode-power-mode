@@ -4,8 +4,9 @@ import { CSS_LEFT, CSS_TOP, getConfigValue, ThemeConfig } from '../config/config
 import { Presets } from '../config/presets';
 import { objectToCssString } from '../combo/editor-decorations';
 import { BackgroundMode, ExplosionOrder } from '../cursor-exploder/cursor-exploder';
+import { getThemeGlowColors } from './theme-colors';
 
-/** The explosion settings that can be customized for chat. Missing values fall back to the editor's. */
+/** The explosion settings that can be customized for chat. Missing values come from the preset, or the editor's. */
 export interface ChatExplosionSettings {
     preset?: string;
     customExplosions?: string[];
@@ -17,24 +18,31 @@ export interface ChatExplosionSettings {
     customCss?: { [key: string]: string };
 }
 
-export interface ChatFlashSettings {
-    color?: string;
+export interface ChatGlowSettings {
+    colors?: string[];
+    cycle?: number;
+    cycleLimit?: number;
     brightness?: number;
-    glow?: number;
+    size?: number;
     duration?: number;
-    customCss?: { [key: string]: string };
 }
 
-export type ChatExplosionsConfig = "editor" | "off" | ChatExplosionSettings;
-export type ChatCompletionBurstConfig = "on" | "off" | ChatExplosionSettings;
-export type ChatFlashConfig = "on" | "off" | ChatFlashSettings;
+/** "matchEditor", "off", the name of a preset, or settings that change the editor's (or a preset's) explosions */
+export type ChatExplosionsConfig = string | ChatExplosionSettings;
+export type ChatGlowConfig = "on" | "off" | ChatGlowSettings;
 
-const DEFAULT_FLASH = {
-    color: "#ffd23f",
-    brightness: 2.2,
-    glow: 6,
-    duration: 260,
+const DEFAULT_GLOW = {
+    cycle: 800,
+    // In seconds
+    cycleLimit: 60 * 60,
+    brightness: 1.25,
+    size: 8,
+    duration: 1500,
 };
+// The longest the glow can keep cycling (in seconds), which keeps the CSS of the clock small
+const MAX_CYCLE_LIMIT = 24 * 60 * 60;
+// The glow's colors when the theme's colors aren't known
+const FALLBACK_GLOW_COLORS = ["textLink-foreground", "charts-purple", "charts-red", "charts-yellow", "charts-green"].map(name => `var(--vscode-${name})`);
 
 const DEFAULT_SIZE = 6;
 const DEFAULT_OFFSET = 0.35;
@@ -42,15 +50,11 @@ const DEFAULT_DURATION = 1000;
 // How long explosions take to fade out at the end of their duration
 const FADE_DURATION = 200;
 const JOLT_DURATION = 160;
-const BURST_DURATION = 1100;
-// The completion burst uses the chat explosion image this many times bigger, unless it has its own size
-const BURST_SCALE = 3;
 // Chat explosions last this many times longer than in the editor, unless their duration is set for chat
 const CHAT_DURATION_SCALE = 2;
 
 // Custom properties that hold the images, and vary explosions by their position
 const EXPLOSION_IMAGE = "--powermode-chat-explosion";
-const BURST_IMAGE = "--powermode-chat-burst";
 const VARIANT_SCALE = "--powermode-chat-scale";
 const VARIANT_TRANSLATE = "--powermode-chat-translate";
 const STAGGER = "--powermode-chat-stagger";
@@ -77,8 +81,9 @@ const STAGGER_STEP = 70;
 const MAX_STAGGERED = 10;
 
 /**
- * Adds Power Mode to chat responses while they stream in: explosions at the end of the text being written,
- * a jolt and a flash for every new chunk, and a burst when the response completes.
+ * Adds Power Mode to chat responses while they stream in: explosions at whatever the response is doing (thinking,
+ * running tools or writing text), and a jolt and a glow for every new chunk, tool call and progress label. The glow
+ * cycles through the colors of the theme's syntax highlighting.
  *
  * Extensions don't get any events while a chat response streams, so this is done entirely with CSS. VS Code marks
  * the response that is streaming with "chat-response-loading" and renders each new chunk as new elements, so
@@ -92,10 +97,19 @@ const MAX_STAGGERED = 10;
 export class ChatEffects implements Plugin {
     private decoration: vscode.TextEditorDecorationType | undefined;
     private css: string | undefined;
+    // The glow uses the theme's colors, so the CSS is updated when the theme changes (configuration changes cover
+    // choosing a theme, and this covers switching between light and dark automatically)
+    private readonly themeListener = vscode.window.onDidChangeActiveColorTheme(() =>
+        this.onDidChangeConfiguration(vscode.workspace.getConfiguration("powermode")));
 
     constructor(public themeConfig: ThemeConfig) {}
 
     public dispose = () => {
+        this.themeListener.dispose();
+        this.removeDecoration();
+    }
+
+    private removeDecoration() {
         this.decoration?.dispose();
         this.decoration = undefined;
         this.css = undefined;
@@ -118,12 +132,12 @@ export class ChatEffects implements Plugin {
     }
 
     public onDidChangeConfiguration = (config: vscode.WorkspaceConfiguration) => {
-        const css = getChatEffectsCss(config, this.themeConfig);
+        const css = getChatEffectsCss(config, this.themeConfig, getThemeGlowColors());
         if (css === this.css) {
             return;
         }
 
-        this.dispose();
+        this.removeDecoration();
         this.css = css;
 
         if (css) {
@@ -157,6 +171,8 @@ interface Motion {
 
 const STREAMING_RESPONSE = ".interactive-response.chat-response-loading:not(&)";
 const COMPLETED_RESPONSE = ".interactive-response.chat-most-recent-response:not(.chat-response-loading):not(&)";
+// The response that is streaming, or the latest one, whose last element keeps its effects when the response completes
+const LATEST_RESPONSE = ".interactive-response:is(.chat-response-loading, .chat-most-recent-response):not(&)";
 // The parts of a response that show what it is doing: text, tool calls, and the box that groups tool calls
 const ACTIVITY_PART = ":is(.chat-markdown-part, .chat-tool-invocation-part, .chat-thinking-box)";
 // The last part of the given kind (":last-of-type" doesn't work because other elements follow it)
@@ -179,13 +195,13 @@ interface WriteHeads {
 }
 
 /**
- * Where explosions go: the end of the text or code block being written, or with `followActivity` the end of the
- * latest activity, which can also be the title of a tool call. With `overlap`, also every earlier paragraph, heading,
+ * Where explosions go: the end of the text or code block being written, or (unless `textOnly`) the end of the latest
+ * activity, which can also be the title of a tool call. With `overlap`, also every earlier paragraph, heading,
  * list item and tool call title, so their explosions finish while the next ones start (only while the response
  * streams, because a response that is rendered again would show all of them at once).
  */
-function getWriteHeads(response: string, followActivity: boolean, overlap = false): WriteHeads {
-    const text = followActivity ? latestActivity(response, ".chat-markdown-part") : lastTextPart(response);
+function getWriteHeads(response: string, textOnly: boolean, overlap = false): WriteHeads {
+    const text = textOnly ? lastTextPart(response) : latestActivity(response, ".chat-markdown-part");
     // A list's write heads are its items, so explosions are at the end of their text instead of below the list. VS Code
     // renders the whole text again as it streams, so earlier ones are limited to the ones that are staggered.
     const recent = `:nth-last-child(-n+${MAX_STAGGERED + 1})`;
@@ -197,14 +213,16 @@ function getWriteHeads(response: string, followActivity: boolean, overlap = fals
         uncontained: [],
         inline: [`${text} > .code:last-child .view-lines > .view-line:last-child > span`],
     };
-    if (followActivity) {
+    if (!textOnly) {
         const tool = overlap ? `${response} .value > .chat-tool-invocation-part` : latestActivity(response, ".chat-tool-invocation-part");
         // The title of a running tool call (with or without a wrapper), and of a completed one. Titles are only as
-        // wide as their text, so the explosion is kept inside the containing block of the tool call instead.
+        // wide as their text, so the explosion is kept inside the containing block of the tool call instead. The
+        // title of a completed tool call can also show its source (e.g. an MCP server) in a <small>, which isn't
+        // a write head.
         heads.uncontained.push(
             `${tool} > .progress-container > .progress-step > :last-child`,
             `${tool} > div > .progress-container > .progress-step > :last-child`,
-            `${tool} > .chat-confirmation-widget-container > .chat-confirmation-widget > .chat-confirmation-widget-title .rendered-markdown > :last-child`,
+            `${tool} > .chat-confirmation-widget-container > .chat-confirmation-widget > .chat-confirmation-widget-title .rendered-markdown:not(small *) > :last-child`,
         );
     }
     return heads;
@@ -215,8 +233,8 @@ function getWriteHeads(response: string, followActivity: boolean, overlap = fals
 const PROGRESS_INDICATOR = ".chat-working-progress-anchor > .chat-working-progress";
 
 /**
- * With `followActivity`, the progress indicator while the response is thinking before it does anything else, or while
- * it runs tool calls that are grouped together (VS Code hides the title of the group and clips the tool calls in it)
+ * The progress indicator while the response is thinking before it does anything else, or while it runs tool calls that
+ * are grouped together (VS Code hides the title of the group and clips the tool calls in it)
  */
 const progressWhileThinking = (response: string): WriteHeads => ({
     contained: [],
@@ -227,50 +245,37 @@ const progressWhileThinking = (response: string): WriteHeads => ({
     inline: [],
 });
 
-// The progress indicator before the response has any text
-const progressBeforeText = (response: string): WriteHeads => ({
-    contained: [],
-    uncontained: [`${response} .value:not(:has(> .chat-markdown-part)) > ${PROGRESS_INDICATOR}`],
-    inline: [],
-});
-
 /**
+ * @param themeColors the colors of the theme's syntax highlighting, which the glow cycles through by default
  * @returns the CSS for the chat effects, or an empty string if they are disabled
  */
-export function getChatEffectsCss(config: vscode.WorkspaceConfiguration, themeConfig: ThemeConfig): string {
+export function getChatEffectsCss(config: vscode.WorkspaceConfiguration, themeConfig: ThemeConfig, themeColors: string[] = []): string {
     if (!getConfigValue<boolean>("chat.enabled", config, themeConfig)) {
         return "";
     }
 
     const editorExplosions = getEditorExplosions(config, themeConfig);
-    const explosionsConfig = getConfigValue<ChatExplosionsConfig>("chat.explosions", config, themeConfig) ?? "editor";
-    const burstConfig = getConfigValue<ChatCompletionBurstConfig>("chat.completionBurst", config, themeConfig) ?? "on";
-    const flashConfig = getConfigValue<ChatFlashConfig>("chat.flash", config, themeConfig) ?? "on";
+    const explosionsConfig = getConfigValue<ChatExplosionsConfig>("chat.explosions", config, themeConfig) ?? "matchEditor";
+    const glowConfig = getConfigValue<ChatGlowConfig>("chat.glow", config, themeConfig) ?? "on";
 
-    // "editor" matches the editor exactly, including whether explosions are enabled at all
+    // A preset (by name, or in an object) starts from that preset instead of the editor's explosions
+    const chatPreset = typeof explosionsConfig === "string" ? Presets[explosionsConfig]
+        : typeof explosionsConfig === "object" && explosionsConfig.preset ? Presets[explosionsConfig.preset]
+        : undefined;
     const explosions = explosionsConfig === "off" ? undefined
-        : typeof explosionsConfig === "object" ? mergeExplosionSettings(editorExplosions.settings, explosionsConfig)
+        : typeof explosionsConfig === "object" ? mergeExplosionSettings(chatPreset ? getPresetExplosions(chatPreset) : editorExplosions.settings, explosionsConfig)
+        : chatPreset ? getPresetExplosions(chatPreset)
+        // "matchEditor" matches the editor exactly, including whether explosions are enabled at all
         : editorExplosions.enabled ? editorExplosions.settings : undefined;
 
-    // The burst uses the same image as the chat explosions (or the editor's if those are off), just bigger
-    const burstBase = explosions ?? editorExplosions.settings;
-    const scaledBurstBase = { ...burstBase, size: toNumber(burstBase.size, DEFAULT_SIZE) * BURST_SCALE };
-    const burst = burstConfig === "off" ? undefined
-        : typeof burstConfig === "object" ? mergeExplosionSettings(scaledBurstBase, burstConfig, BURST_SCALE)
-        : scaledBurstBase;
-    // The burst is centered below the response, so CSS that places explosions next to the cursor doesn't apply,
-    // unless it was set for the burst itself
-    if (burst && !(typeof burstConfig === "object" && burstConfig.customCss)) {
-        burst.customCss = withoutPlacementCss(burst.customCss);
-    }
-
-    const flash = flashConfig === "off" ? undefined
-        : { ...DEFAULT_FLASH, ...(typeof flashConfig === "object" ? withoutUndefined(flashConfig) : {}) } as ChatFlashSettings;
+    const glow = glowConfig === "off" ? undefined
+        : { ...DEFAULT_GLOW, ...(typeof glowConfig === "object" ? withoutUndefined(glowConfig) : {}) } as ChatGlowSettings;
 
     const shakeEnabled = getConfigValue<boolean>("shake.enabled", config, themeConfig);
     const joltDistance = shakeEnabled ? toNumber(getConfigValue<number>("shake.intensity", config, themeConfig), 0) : 0;
 
-    const followActivity = getConfigValue<boolean>("chat.followActivity", config, themeConfig) ?? true;
+    // Only the text of responses gets effects, not tool calls or the progress indicator
+    const textOnly = !!getConfigValue<boolean>("chat.textOnly", config, themeConfig);
 
     const rules: string[] = [];
 
@@ -278,44 +283,32 @@ export function getChatEffectsCss(config: vscode.WorkspaceConfiguration, themeCo
     // Explosions are on screen for less time in chat than in the editor (where they are left behind as you type), so
     // they last longer, unless their duration was set for chat
     const durationSetForChat = (typeof explosionsConfig === "object" && explosionsConfig.duration !== undefined) ||
-        themeConfig.chatExplosions?.duration !== undefined;
+        (chatPreset ?? themeConfig).chatExplosions?.duration !== undefined;
     if (explosionImage && !durationSetForChat) {
         explosionImage.duration *= CHAT_DURATION_SCALE;
     }
     // Explosions that stay for good (like Clippy) stay with the latest activity, so they aren't left behind on earlier
     // text, varied, or restarted when the label changes
     const staysForGood = explosionImage?.duration === 0;
-    const burstImage = burst && resolveImage(burst);
 
-    // Every image is in a custom property on the responses (where pseudo elements inherit it), so each image's (big)
-    // data URI is only in the CSS once. Explosions use the image of their position, and its height relative to its width.
-    const imageVariables: CssProperties = {};
-    explosionImage?.urls.forEach((url, index) => {
-        imageVariables[`${EXPLOSION_IMAGE}-${index}`] = cssUrl(url);
-        imageVariables[`${IMAGE_RATIO}-${index}`] = +(getImageRatio(url) ?? 1).toFixed(4);
-    });
     if (explosionImage) {
+        // Every image is in a custom property on the responses (where pseudo elements inherit it), so each image's (big)
+        // data URI is only in the CSS once. Explosions use the image of their position, and its height relative to its
+        // width.
+        const imageVariables: CssProperties = {};
+        explosionImage.urls.forEach((url, index) => {
+            imageVariables[`${EXPLOSION_IMAGE}-${index}`] = cssUrl(url);
+            imageVariables[`${IMAGE_RATIO}-${index}`] = +(getImageRatio(url) ?? 1).toFixed(4);
+        });
         explosionImage.imageVariable = EXPLOSION_IMAGE;
         imageVariables[EXPLOSION_IMAGE] = `var(${EXPLOSION_IMAGE}-0)`;
         imageVariables[IMAGE_RATIO] = `var(${IMAGE_RATIO}-0)`;
-    }
-    if (burstImage) {
-        const url = cssUrl(burstImage.urls[0]);
-        burstImage.imageVariable = Object.keys(imageVariables).find(name => imageVariables[name] === url) ?? BURST_IMAGE;
-        imageVariables[burstImage.imageVariable] = url;
-    }
-    if (Object.keys(imageVariables).length) {
         rules.push(`.interactive-response:not(&) { ${objectToCssString(imageVariables)} }`);
-    }
 
-    // VS Code cuts off each message at its edges, so explosions near the top or bottom of a response would be cut off
-    // where it meets the next message. Responses only cut off what reaches further than the biggest explosion.
-    if (explosionImage || burstImage) {
-        const margin = Math.max(explosionImage?.size ?? 0, burstImage?.size ?? 0);
-        rules.push(`.monaco-tl-contents:has(> .interactive-response):not(&) { overflow: clip; overflow-clip-margin: ${margin}rem; }`);
-    }
+        // VS Code cuts off each message at its edges, so explosions near the top or bottom of a response would be cut
+        // off where it meets the next message. Responses only cut off what reaches further than an explosion.
+        rules.push(`.monaco-tl-contents:has(> .interactive-response):not(&) { overflow: clip; overflow-clip-margin: ${explosionImage.size}rem; }`);
 
-    if (explosionImage) {
         // Like in the editor, an explosion appears with every change and lasts for its duration, so it disappears when
         // nothing changes for a while (e.g. while the response thinks). Every change renders a new element (a new chunk
         // of text, a new tool call title, or the progress indicator when it becomes the latest activity), and every
@@ -323,38 +316,41 @@ export function getChatEffectsCss(config: vscode.WorkspaceConfiguration, themeCo
         // items and tool calls finish while the next ones start, so several can be seen at once. A duration of 0 keeps
         // it for good, also after the response completes.
         const motion = getFadeMotion(explosionImage.duration);
-        rules.push(...getExplosionRules(getWriteHeads(STREAMING_RESPONSE, followActivity, !staysForGood), explosionImage, motion));
-        rules.push(...getExplosionRules(getWriteHeads(COMPLETED_RESPONSE, followActivity), explosionImage, motion));
+        rules.push(...getExplosionRules(getWriteHeads(STREAMING_RESPONSE, textOnly, !staysForGood), explosionImage, motion));
+        rules.push(...getExplosionRules(getWriteHeads(COMPLETED_RESPONSE, textOnly), explosionImage, motion));
         if (!staysForGood) {
             rules.push(...getVariationRules(explosionImage.urls.length));
         }
         // While a response is thinking or running grouped tool calls, the explosion goes next to the progress
-        // indicator, and starts again whenever its label changes. Without followActivity, only explosions that stay for
-        // good (like Clippy) wait for the text.
-        if (followActivity) {
+        // indicator, and starts again whenever its label changes
+        if (!textOnly) {
             const progress = progressWhileThinking(STREAMING_RESPONSE);
             rules.push(...getExplosionRules(progress, explosionImage, motion));
             if (!staysForGood) {
                 rules.push(getLabelChangeRule(progress));
             }
-        } else if (staysForGood) {
-            rules.push(...getExplosionRules(progressBeforeText(STREAMING_RESPONSE), explosionImage));
         }
     }
 
-    const entryCss = getEntryTransitionCss(joltDistance, flash);
-    if (entryCss) {
-        // Every chunk of text, every new tool call, and every change of the progress label
-        rules.push([
-            `${lastTextPart(STREAMING_RESPONSE)} > *`,
+    // Every new chunk of text, and (unless textOnly) every new tool call and every change of the progress label, jolts
+    // into place and glows. The latest text keeps glowing while it's being written.
+    const text = `${LATEST_RESPONSE} .value > .chat-markdown-part:not(:has(~ .chat-markdown-part))`;
+    const entering = [`${text} > :last-child:not(ul, ol)`, `${text} > :is(ul, ol):last-child > li:last-child`];
+    if (!textOnly) {
+        entering.push(
             `${STREAMING_RESPONSE} .value > :is(.chat-tool-invocation-part, .chat-thinking-box)`,
             `${STREAMING_RESPONSE} .chat-thinking-box .chat-thinking-tool-wrapper`,
             `${STREAMING_RESPONSE} .value > .chat-working-progress-anchor .progress-step`,
-        ].join(", ") + ` { ${entryCss} }`);
+        );
     }
-
-    if (burstImage) {
-        rules.push(`${lastTextPart(COMPLETED_RESPONSE)}::after { ${getBurstCss(burstImage)} }`);
+    const glowColors = glow && (glow.colors?.length ? glow.colors : themeColors.length >= 2 ? themeColors : FALLBACK_GLOW_COLORS);
+    if (glow) {
+        const cycleLimit = Math.min(MAX_CYCLE_LIMIT, Math.max(0, toNumber(glow.cycleLimit, DEFAULT_GLOW.cycleLimit)));
+        rules.push(...getGlowClockRules(glowColors, toNumber(glow.cycle, DEFAULT_GLOW.cycle), cycleLimit * 1000));
+    }
+    const entryCss = getEntryCss(joltDistance, glow, glowColors?.[0]);
+    if (entryCss) {
+        rules.push(`${entering.join(", ")} { ${entryCss} }`);
     }
 
     if (!rules.length) {
@@ -411,27 +407,29 @@ function getEditorExplosions(config: vscode.WorkspaceConfiguration, presetConfig
 }
 
 /**
- * Applies `overrides` on top of `base`. A preset in the overrides replaces the base values that the preset defines
- * (with its size multiplied by `presetSizeScale`), and the other override values replace those.
+ * @returns the explosions of a preset as they are shown in chat, without any of the editor's settings
  */
-function mergeExplosionSettings(base: ChatExplosionSettings, overrides: ChatExplosionSettings, presetSizeScale = 1): ChatExplosionSettings {
-    const preset = overrides.preset ? Presets[overrides.preset] : undefined;
-    const chatPreset = preset && withChatExplosions(preset);
-    const presetSize = chatPreset?.["explosions.size"];
-    const presetSettings: ChatExplosionSettings = chatPreset ? withoutUndefined({
+function getPresetExplosions(preset: ThemeConfig): ChatExplosionSettings {
+    const chatPreset = withChatExplosions(preset);
+    return withoutUndefined({
         customExplosions: chatPreset["explosions.customExplosions"],
         backgroundMode: chatPreset["explosions.backgroundMode"],
-        size: presetSize === undefined ? undefined : presetSize * presetSizeScale,
+        size: chatPreset["explosions.size"],
         offset: chatPreset["explosions.offset"],
         explosionOrder: chatPreset["explosions.explosionOrder"],
         duration: chatPreset["explosions.duration"],
         customCss: chatPreset["explosions.customCss"],
-    }) : {};
+    });
+}
 
-    const merged: ChatExplosionSettings = { ...base, ...presetSettings, ...withoutUndefined(overrides) };
+/**
+ * Applies `overrides` on top of `base` (the editor's explosions, or the preset in the overrides)
+ */
+function mergeExplosionSettings(base: ChatExplosionSettings, overrides: ChatExplosionSettings): ChatExplosionSettings {
+    const merged: ChatExplosionSettings = { ...base, ...withoutUndefined(overrides) };
     // Like in the editor, an empty list falls back to the other explosions
     if (!merged.customExplosions?.length) {
-        merged.customExplosions = presetSettings.customExplosions ?? base.customExplosions;
+        merged.customExplosions = base.customExplosions;
     }
     return merged;
 }
@@ -474,21 +472,19 @@ function resolveImage(settings: ChatExplosionSettings): ResolvedImage | undefine
 }
 
 /**
- * @param position where the image is in its box. By default it is at the top left, like in the editor.
+ * The explosion's image, at the top left of its box like in the editor
  */
-function getImageCss(image: ResolvedImage, position?: string): string {
+function getImageCss(image: ResolvedImage): string {
     const url = image.imageVariable ? `var(${image.imageVariable})` : cssUrl(image.urls[0]);
     return image.backgroundMode === "mask" ? objectToCssString({
         ["background-color"]: "currentColor",
         ["-webkit-mask-image"]: url,
         ["-webkit-mask-repeat"]: "no-repeat",
-        ["-webkit-mask-position"]: position,
         ["-webkit-mask-size"]: "contain",
         filter: "saturate(150%)",
     }) : objectToCssString({
         ["background-image"]: url,
         ["background-repeat"]: "no-repeat",
-        ["background-position"]: position,
         ["background-size"]: "contain",
     });
 }
@@ -740,77 +736,127 @@ function getMotionCss(motion: Motion): string {
         ` @starting-style { ${objectToCssString(motion.starting)} }`;
 }
 
+// Custom properties of the glow
+const GLOW_LAP_GROUP = "--powermode-glow-lap-group";
+const GLOW_LAP = "--powermode-glow-lap";
+const GLOW_COLOR = "--powermode-glow-color";
+const GLOW_LEVEL = "--powermode-glow-level";
+// The glow's colors and brightness change in steps this long
+const GLOW_STEP = 100;
+
 /**
- * New chunks are rendered as new elements, so @starting-style makes each one jolt (translate) and flash (filter)
- * from its starting style into place.
+ * A chain of custom properties that are switched off one after another (by default `step` milliseconds apart), so the
+ * property that refers to them goes through their values in order. Custom properties can't be animated with
+ * @keyframes from a decoration, but discrete transitions with delays can switch them off at the right times.
  */
-function getEntryTransitionCss(joltDistance: number, flash: ChatFlashSettings | undefined): string {
+function getSteps(prefix: string, values: (string | number)[], step: number, fallback: string, delay = (i: number) => (i + 1) * step) {
+    const names = values.map((_, i) => `${prefix}-${i}`);
+    return {
+        // The current value: the first property that hasn't been switched off yet
+        value: names.reduceRight((inner, name) => `var(${name}, ${inner})`, fallback),
+        reset: names.map((name, i) => `${name}: ${values[i]};`).join(" "),
+        play: names.map(name => `${name}: initial;`).join(" "),
+        transitions: names.map((name, i) => `${name} 0s linear ${delay(i)}ms allow-discrete`),
+    };
+}
+
+/**
+ * The glow's color clock: while a response streams, the glow cycles through the colors (blending from one to the next
+ * and pulsing once for each). VS Code replaces the text being written with a new element for every chunk, which
+ * would start an animation on it over, so the clock runs on elements that last for the whole response, and the text
+ * reads the current color from them.
+ *
+ * Transitions only run once, so the clock works like an odometer with two counters: the tree row of the response counts
+ * groups of laps (from when the row is created for a new response), each new group restarts the count of laps on the
+ * row's contents, and each new lap restarts the color lap on the response. Every count alternates between two sets of
+ * steps so that every new group or lap changes them (container style queries apply the set of the current group or
+ * lap). Two counters keep the CSS small: it grows with the square root of the number of laps.
+ */
+function getGlowClockRules(colors: string[], cycle: number, limit: number): string[] {
+    const lap = Math.max(GLOW_STEP * 2, colors.length * Math.max(GLOW_STEP, cycle));
+    const lapCount = Math.ceil(limit / lap);
+    if (lapCount < 1) {
+        return [];
+    }
+
+    const stepCount = Math.round(lap / GLOW_STEP);
+    const colorSteps = [...Array(stepCount).keys()].map(i => {
+        const position = i * colors.length / stepCount;
+        const from = Math.floor(position);
+        const progress = position - from;
+        const blend = `color-mix(in oklab, ${colors[from]} ${Math.round((1 - progress) * 100)}%, ${colors[(from + 1) % colors.length]})`;
+        // One pulse per color
+        const pulse = 0.65 + 0.35 * Math.cos(progress * Math.PI * 2);
+        return `color-mix(in oklab, ${blend} ${Math.round(pulse * 100)}%, transparent)`;
+    });
+
+    // An even number of laps per group, so the last lap (1) and the first lap of the next group (0) are different
+    const lapsPerGroup = 2 * Math.ceil(Math.sqrt(lapCount) / 2);
+    const groupCount = Math.ceil(lapCount / lapsPerGroup);
+    const group = lapsPerGroup * lap;
+    // Counts alternate between 0 and 1. They start from a third value (switched off right away), so that the first
+    // count is a change too.
+    const counts = (count: number) => ["start", ...[...Array(count).keys()].map(i => i % 2)];
+    const groups = getSteps(`${GLOW_LAP_GROUP}-at`, counts(groupCount), group, "end", i => i * group + 1);
+    const lapSets = [0, 1].map(set => getSteps(`${GLOW_LAP}-${set}-at`, counts(lapsPerGroup), lap, "end", i => i * lap + 1));
+    const colorSets = [0, 1].map(set => getSteps(`${GLOW_COLOR}-${set}`, colorSteps, GLOW_STEP, colors[0]));
+    const tree = ".monaco-tl-row:has(> .monaco-tl-contents > .interactive-response.chat-response-loading)";
+    const row = ".monaco-tl-contents:has(> .interactive-response.chat-response-loading)";
+    const alternate = (property: string, sets: ReturnType<typeof getSteps>[], counter: string) =>
+        sets.map((set, i) => `@container style(${counter}: ${i}) { ${set.play} transition: ${set.transitions.join(", ")}; ${property}: ${set.value}; }`).join(" ");
+
+    // Only the response that is streaming (and the latest one, whose text keeps its glow when it completes) has the
+    // clock, because everything in a response inherits its custom properties
+    return [
+        `${tree}:not(&) { ${groups.play} ${GLOW_LAP_GROUP}: ${groups.value}; transition: ${groups.transitions.join(", ")}; @starting-style { ${groups.reset} } }`,
+        `${row}:not(&) { ${lapSets[0].reset} ${lapSets[1].reset} ${alternate(GLOW_LAP, lapSets, GLOW_LAP_GROUP)} }`,
+        `${LATEST_RESPONSE} { ${colorSets[0].reset} ${colorSets[1].reset} ${alternate(GLOW_COLOR, colorSets, GLOW_LAP)} }`,
+    ];
+}
+
+/**
+ * New chunks are rendered as new elements, so @starting-style makes each one jolt (translate) into place, and glow
+ * in the color of the clock. The glow's brightness starts over with every chunk: the text being written glows fully,
+ * and the glow fades when it stops changing.
+ */
+function getEntryCss(joltDistance: number, glow: ChatGlowSettings | undefined, firstColor: string | undefined): string {
     const transitions: string[] = [];
-    const startingStyle: { [key: string]: string } = {};
+    const startingStyle: string[] = [];
+    let css = "";
 
     if (joltDistance > 0) {
         transitions.push(`translate ${JOLT_DURATION}ms ease-out`);
-        startingStyle.translate = `${joltDistance}px -${joltDistance}px`;
+        startingStyle.push(`translate: ${joltDistance}px -${joltDistance}px;`);
     }
 
-    if (flash) {
-        const duration = toNumber(flash.duration, DEFAULT_FLASH.duration);
-        transitions.push(`filter ${duration}ms ease-out`);
-        startingStyle.filter = `brightness(${toNumber(flash.brightness, DEFAULT_FLASH.brightness)}) drop-shadow(0 0 ${toNumber(flash.glow, DEFAULT_FLASH.glow)}px ${flash.color ?? DEFAULT_FLASH.color})`;
-        // Custom starting styles fade out over the same duration
-        for (const [property, value] of Object.entries(flash.customCss ?? {})) {
-            if (typeof value === "string" || typeof value === "number") {
-                transitions.push(`${property} ${duration}ms ease-out`);
-                startingStyle[property] = String(value);
-            }
+    if (glow) {
+        // Full brightness for the first 60% of the duration, then fading
+        const duration = Math.max(0, toNumber(glow.duration, DEFAULT_GLOW.duration));
+        const stepCount = Math.ceil(duration / GLOW_STEP);
+        const hold = Math.round(stepCount * 0.6);
+        const levels = [...Array(stepCount).keys()].map(i => i < hold ? 1 : +(1 - (i - hold + 1) / (stepCount - hold + 1)).toFixed(3));
+        const level = duration === 0 ? "1" : getSteps(GLOW_LEVEL, levels, GLOW_STEP, "0");
+        const brightness = toNumber(glow.brightness, DEFAULT_GLOW.brightness);
+        const size = toNumber(glow.size, DEFAULT_GLOW.size);
+        const color = `color-mix(in oklab, var(${GLOW_COLOR}, ${firstColor}) calc(var(${GLOW_LEVEL}) * 100%), transparent)`;
+
+        if (typeof level === "string") {
+            css += `${GLOW_LEVEL}: ${level}; `;
+        } else {
+            css += `${level.play} ${GLOW_LEVEL}: ${level.value}; `;
+            transitions.push(...level.transitions);
+            startingStyle.push(level.reset);
         }
+        css += objectToCssString({
+            filter: `brightness(calc(1 + ${brightness - 1} * var(${GLOW_LEVEL}))) drop-shadow(0 0 ${+(size * 0.4).toFixed(2)}px ${color}) drop-shadow(0 0 ${size}px ${color})`,
+        });
     }
 
-    if (!transitions.length) {
+    if (!transitions.length && !css) {
         return "";
     }
 
-    return `transition: ${transitions.join(", ")}; @starting-style { ${objectToCssString(startingStyle)} }`;
-}
-
-/**
- * A burst over the end of the completed response, centered horizontally. Nothing below the response can be seen, so
- * the image sits at the bottom of its box, just below the last line. The pseudo element only exists once the
- * response completes, so @starting-style plays the grow-and-fade transition once.
- */
-function getBurstCss(image: ResolvedImage): string {
-    const growAndFade: Motion = {
-        transitions: [`opacity ${BURST_DURATION}ms ease-in`, `transform ${BURST_DURATION}ms cubic-bezier(0.1, 0.8, 0.2, 1)`],
-        starting: { opacity: 1, transform: "scale(0.2)" },
-        final: { opacity: 0, transform: "scale(1.5)" },
-    };
-
-    return objectToCssString({
-        content: '""',
-        display: "block",
-        position: "relative",
-        width: `${image.size}ch`,
-        height: `${image.size}rem`,
-        // Overlap the end of the response without taking up space
-        margin: `calc(1em - ${image.size}rem) auto -1em`,
-        ["z-index"]: 2,
-        ["pointer-events"]: "none",
-        // Grow from the middle of the image, which is about as tall as the box is wide
-        ["transform-origin"]: `50% calc(100% - ${image.size / 2}ch)`,
-    }) + " " + getImageCss(image, "center bottom") + " " + objectToCssString(image.customCss) + " " + getMotionCss(growAndFade);
-}
-
-// CSS that moves an explosion relative to the cursor
-const PLACEMENT_PROPERTIES = ["position", "inset", "top", "right", "bottom", "left", "margin", "margin-top", "margin-right", "margin-bottom", "margin-left"];
-
-function withoutPlacementCss(css: { [key: string]: string } | undefined): { [key: string]: string } {
-    const result: { [key: string]: string } = {};
-    for (const [property, value] of Object.entries(css ?? {})) {
-        if (!PLACEMENT_PROPERTIES.includes(property.trim().toLowerCase())) {
-            result[property] = value;
-        }
-    }
-    return result;
+    return `${css} ${transitions.length ? `transition: ${transitions.join(", ")};` : ""} @starting-style { ${startingStyle.join(" ")} }`;
 }
 
 function toNumber(value: unknown, fallback: number): number {
