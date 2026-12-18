@@ -27,6 +27,11 @@ I present you, VSCODE POWER MODE!!! (now with atom-like explosions, an improved 
 * Customize the experience using the [advanced settings](#advanced-settings)
 * Find more effects or share your own on [here](https://github.com/hoovercj/vscode-power-mode/issues/1).
 
+## Support:
+If this extension makes you (or your agent's) too powerful, consider sharing a little power with me!
+
+<a href="https://ko-fi.com/K6C02CLQFK"><img height="36" src="https://storage.ko-fi.com/cdn/kofi2.png?v=3" alt="Buy Me a Coffee at ko-fi.com"></a>
+
 ## Known Issues
 
 They weren't **completely** wrong when they said it can't be done. VS Code does not expose the DOM as part of the API. Instead this extension relies on using TextEditorDecorations to set css properties for ranges in the editor. This has a few limitations:
