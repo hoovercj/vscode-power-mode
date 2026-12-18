@@ -1,0 +1,6 @@
+{
+  "//": "Chat CSS selectors that nothing in the fixture's responses matches. The smoke test warns about selectors that stop matching and aren't listed here. A completed response ending with a tool call in its 'running' layout doesn't happen in current VS Code versions (a stopped tool call is shown as cancelled), so that selector is only a fallback. Update with: node test/smoke/smoke.js --update-baseline",
+  "selectors": [
+    ".interactive-response.chat-most-recent-response:not(.chat-response-loading):not(&) .value > .chat-tool-invocation-part:not(:has(~ :is(.chat-markdown-part, .chat-tool-invocation-part, .chat-thinking-box))) > div > .progress-container > .progress-step > :last-child"
+  ]
+}
