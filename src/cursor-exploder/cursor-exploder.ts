@@ -25,7 +25,7 @@ export class CursorExploder implements Plugin {
     private activeDecorations: vscode.TextEditorDecorationType[] = [];
     private keystrokeCounter = -1;
     private explosionIndex = -1;
-    private counterTimeout: NodeJS.Timer;
+    private counterTimeout: NodeJS.Timeout;
 
     constructor(public themeConfig: ThemeConfig) {}
 
