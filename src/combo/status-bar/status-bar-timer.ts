@@ -7,7 +7,7 @@ export class StatusBarTimer implements Plugin<EditorComboMeterConfig> {
     private config: EditorComboMeterConfig | undefined;
     private secondsRemaining = 0;
     private progressDisposer: () => void;
-    private timerHandle: NodeJS.Timer;
+    private timerHandle: NodeJS.Timeout;
     private active: boolean;
 
     public onDidChangeConfiguration = (config: EditorComboMeterConfig) => {
