@@ -254,6 +254,10 @@ export class CursorExploder implements Plugin {
      * the left or the right of the cursor
      */
     private explode = (editor: vscode.TextEditor, left = false) => {
+        if (this.config["explosions.maxExplosions"] <= 0) {
+            return;
+        }
+
         // To give the explosions space, only explode every X strokes
         // Where X is the configured explosion frequency
         // This counter resets if the user does not type for 1 second.
@@ -276,7 +280,7 @@ export class CursorExploder implements Plugin {
         );
 
         // Dispose excess explosions
-        while(this.activeDecorations.length && this.activeDecorations.length >= this.config["explosions.maxExplosions"]) {
+        while(this.activeDecorations.length >= this.config["explosions.maxExplosions"]) {
             this.activeDecorations.shift()?.dispose();
         }
 

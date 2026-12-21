@@ -4,6 +4,8 @@ import { getChatEffectsCss } from '../../src/chat/chat-effects';
 import { getThemeGlowColors } from '../../src/chat/theme-colors';
 import { Presets } from '../../src/config/presets';
 import { ThemeConfig } from '../../src/config/config';
+import { CursorExploder } from '../../src/cursor-exploder/cursor-exploder';
+import { PowermodeChangeTextDocumentEventData } from '../../src/plugin';
 
 const EXTENSION_ID = 'hoovercj.vscode-power-mode';
 
@@ -51,6 +53,27 @@ suite('Power Mode', () => {
         const commands = await vscode.commands.getCommands(true);
         for (const command of ['powermode.enablePowerMode', 'powermode.disablePowerMode']) {
             assert.ok(commands.includes(command), `${command} isn't registered`);
+        }
+    });
+
+    suite('editor explosions', () => {
+        for (const maxExplosions of [0, 2]) {
+            test(`maxExplosions: ${maxExplosions} shows at most ${maxExplosions} explosions`, async () => {
+                const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: 'power mode' }));
+                const exploder = new CursorExploder(Presets.particles);
+                exploder.onDidChangeConfiguration(fakeConfig({ 'explosions.enabled': true, 'explosions.maxExplosions': maxExplosions, 'explosions.frequency': 1 }));
+                const data = { activeEditor: editor, isPowermodeActive: true } as PowermodeChangeTextDocumentEventData;
+                const event = { contentChanges: [{ text: 'a' }] } as unknown as vscode.TextDocumentChangeEvent;
+                try {
+                    for (let i = 0; i < 5; i++) {
+                        exploder.onDidChangeTextDocument(data, event);
+                    }
+                    assert.strictEqual((exploder as unknown as { activeDecorations: unknown[] }).activeDecorations.length, maxExplosions);
+                } finally {
+                    exploder.dispose();
+                    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+                }
+            });
         }
     });
 
