@@ -19,7 +19,7 @@ const UNSHAKE_DELAY = 1000;
 
 export class ScreenShaker implements Plugin {
     private shaker: Shaker | undefined;
-    private unshakeTimeout: NodeJS.Timer;
+    private unshakeTimeout: NodeJS.Timeout;
     private config: ScreenShakerConfig = {} as ScreenShakerConfig;
 
     constructor(public themeConfig: ThemeConfig) {}

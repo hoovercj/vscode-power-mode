@@ -1,11 +1,15 @@
 {
     "compilerOptions": {
         "module": "commonjs",
-        "target": "es6",
+        // The newest JavaScript that the oldest supported VS Code (1.82, with Node.js 18) runs
+        "target": "es2022",
         "outDir": "out",
-        "lib": [
-            "es6"
+        "types": [
+            "node",
+            "mocha"
         ],
+        // TypeScript 6+ is strict by default, which the code isn't written for yet
+        "strict": false,
         "sourceMap": true,
         "rootDir": ".",
         "alwaysStrict": true
