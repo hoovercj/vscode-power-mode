@@ -344,7 +344,7 @@ export function getChatEffectsCss(config: vscode.WorkspaceConfiguration, themeCo
         );
     }
     const glowColors = glow && (glow.colors?.length ? glow.colors : themeColors.length >= 2 ? themeColors : FALLBACK_GLOW_COLORS);
-    if (glow) {
+    if (glow && glowColors) {
         const cycleLimit = Math.min(MAX_CYCLE_LIMIT, Math.max(0, toNumber(glow.cycleLimit, DEFAULT_GLOW.cycleLimit)));
         rules.push(...getGlowClockRules(glowColors, toNumber(glow.cycle, DEFAULT_GLOW.cycle), cycleLimit * 1000));
     }
@@ -450,15 +450,16 @@ function resolveImage(settings: ChatExplosionSettings): ResolvedImage | undefine
         urls = [images[Math.min(images.length - 1, Math.max(0, Math.floor(settings.explosionOrder)))]];
     } else if (settings.explosionOrder === "random") {
         const key = images.join("|");
-        if (!randomOrders.has(key)) {
-            const shuffled = images.slice();
+        let shuffled = randomOrders.get(key);
+        if (!shuffled) {
+            shuffled = images.slice();
             for (let i = shuffled.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
                 [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
             }
             randomOrders.set(key, shuffled);
         }
-        urls = randomOrders.get(key);
+        urls = shuffled;
     }
 
     return {

@@ -218,7 +218,8 @@
           "powermode.explosions.maxExplosions": {
             "type": "number",
             "default": 1,
-            "description": "The maximum number of simultaneous explosions"
+            "minimum": 0,
+            "description": "The maximum number of simultaneous explosions. Set to 0 to turn off explosions."
           },
           "powermode.explosions.size": {
             "type": "number",

@@ -25,7 +25,7 @@ export class CursorExploder implements Plugin {
     private activeDecorations: vscode.TextEditorDecorationType[] = [];
     private keystrokeCounter = -1;
     private explosionIndex = -1;
-    private counterTimeout: NodeJS.Timeout;
+    private counterTimeout: NodeJS.Timeout | undefined;
 
     constructor(public themeConfig: ThemeConfig) {}
 
@@ -48,8 +48,8 @@ export class CursorExploder implements Plugin {
 
     public onPowermodeStop = (combo?: number) => {
         // Dispose all explosions
-        while(this.activeDecorations.length > 0) {
-            this.activeDecorations.shift().dispose();
+        for (const decoration of this.activeDecorations.splice(0)) {
+            decoration.dispose();
         }
     }
 
@@ -90,7 +90,7 @@ export class CursorExploder implements Plugin {
         }
 
         let changed = false;
-        Object.keys(newConfig).forEach(key => {
+        (Object.keys(newConfig) as (keyof ExplosionConfig)[]).forEach(key => {
             if (this.config[key] !== newConfig[key]) {
                 changed = true;
             }
@@ -116,20 +116,20 @@ export class CursorExploder implements Plugin {
         this.keystrokeCounter = -1;
     }
 
-    private getExplosionDecoration = (position: vscode.Position): vscode.TextEditorDecorationType => {
+    private getExplosionDecoration = (position: vscode.Position): vscode.TextEditorDecorationType | undefined => {
         let explosions = this.config["explosions.customExplosions"];
         const explosion = this.pickExplosion(explosions);
 
         if (!explosion) {
-            return null;
+            return undefined;
         }
 
         return this.createExplosionDecorationType(explosion, position);
     }
 
-    private pickExplosion(explosions: string[]): string {
+    private pickExplosion(explosions: string[]): string | undefined {
         if (!explosions) {
-            return null;
+            return undefined;
         }
         switch (typeof this.config["explosions.explosionOrder"]) {
             case 'string':
@@ -254,6 +254,10 @@ export class CursorExploder implements Plugin {
      * the left or the right of the cursor
      */
     private explode = (editor: vscode.TextEditor, left = false) => {
+        if (this.config["explosions.maxExplosions"] <= 0) {
+            return;
+        }
+
         // To give the explosions space, only explode every X strokes
         // Where X is the configured explosion frequency
         // This counter resets if the user does not type for 1 second.
@@ -277,7 +281,7 @@ export class CursorExploder implements Plugin {
 
         // Dispose excess explosions
         while(this.activeDecorations.length >= this.config["explosions.maxExplosions"]) {
-            this.activeDecorations.shift().dispose();
+            this.activeDecorations.shift()?.dispose();
         }
 
         // A new decoration is used each time because otherwise adjacent
@@ -299,7 +303,7 @@ export class CursorExploder implements Plugin {
     }
 }
 
-function getRandomInt(min, max) {
+function getRandomInt(min: number, max: number) {
     min = Math.ceil(min);
     max = Math.floor(max);
     return Math.floor(Math.random() * (max - min)) + min; //The maximum is exclusive and the minimum is inclusive

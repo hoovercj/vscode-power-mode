@@ -100,7 +100,7 @@ const legacyValueToComboFeatureConfig = (value: boolean | null): ComboFeatureCon
         case null:
             return "default";
         default:
-            assertUnreachable(value);
+            return assertUnreachable(value);
     }
 }
 

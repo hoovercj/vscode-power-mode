@@ -12,11 +12,11 @@ export class LegacyEditorComboMeter implements Plugin<EditorComboMeterConfig> {
 
     private disposables: vscode.Disposable[] = [];
     private config: EditorComboMeterConfig | undefined;
-    private comboTimerDecoration: vscode.TextEditorDecorationType;
-    private comboCountDecoration: vscode.TextEditorDecorationType;
+    private comboTimerDecoration: vscode.TextEditorDecorationType | undefined;
+    private comboCountDecoration: vscode.TextEditorDecorationType | undefined;
 
-    private renderedRange: vscode.Range = undefined;
-    private renderedComboCount: number = undefined;
+    private renderedRange: vscode.Range | undefined;
+    private renderedComboCount: number | undefined;
     private combo: number = 0;
     private isPowermodeActive: boolean = false;
     private initialPowermodeCombo: number = 0;
@@ -25,8 +25,8 @@ export class LegacyEditorComboMeter implements Plugin<EditorComboMeterConfig> {
     private timerExpirationTimestampInMilliseconds = 0;
     private readonly TIMER_UPDATE_INTERVAL = 50;
 
-    private comboTimerDecorationTimer: NodeJS.Timeout;
-    private comboCountAnimationTimer: NodeJS.Timeout;
+    private comboTimerDecorationTimer: NodeJS.Timeout | undefined;
+    private comboCountAnimationTimer: NodeJS.Timeout | undefined;
 
     private static readonly DEFAULT_CSS = objectToCssString({
         position: 'absolute',
@@ -51,13 +51,13 @@ export class LegacyEditorComboMeter implements Plugin<EditorComboMeterConfig> {
     }
 
     private get enabled(): boolean {
-        return this.config?.enableComboCounter || this.config?.enableComboTimer;
+        return !!(this.config?.enableComboCounter || this.config?.enableComboTimer);
     }
 
     public dispose = () => {
         this.removeDecorations();
-        while (this.disposables.length) {
-            this.disposables.shift().dispose();
+        for (const disposable of this.disposables.splice(0)) {
+            disposable.dispose();
         }
     }
 
@@ -115,27 +115,27 @@ export class LegacyEditorComboMeter implements Plugin<EditorComboMeterConfig> {
 
         if (this.comboCountDecoration) {
             this.comboCountDecoration.dispose();
-            this.comboCountDecoration = null;
+            this.comboCountDecoration = undefined;
         }
 
         if (this.comboCountAnimationTimer) {
             clearTimeout(this.comboCountAnimationTimer);
-            this.comboCountAnimationTimer = null;
+            this.comboCountAnimationTimer = undefined;
         }
 
         if (this.comboTimerDecoration) {
             this.comboTimerDecoration.dispose();
-            this.comboTimerDecoration = null;
+            this.comboTimerDecoration = undefined;
         }
 
         if (this.comboTimerDecorationTimer) {
             clearInterval(this.comboTimerDecorationTimer);
-            this.comboTimerDecorationTimer = null;
+            this.comboTimerDecorationTimer = undefined;
         }
     }
 
     private updateDecorations = (editor: vscode.TextEditor) => {
-        if (!this.enabled) {
+        if (!this.config || !this.enabled) {
             return;
         }
 
@@ -149,7 +149,7 @@ export class LegacyEditorComboMeter implements Plugin<EditorComboMeterConfig> {
         const position = firstVisibleRange.start;
         const range = new vscode.Range(position, position);
 
-        if (this.combo !== this.renderedComboCount || !range.isEqual(this.renderedRange)) {
+        if (this.combo !== this.renderedComboCount || !this.renderedRange || !range.isEqual(this.renderedRange)) {
             this.renderedComboCount = this.combo;
             this.renderedRange = range;
             const ranges = [range];
@@ -164,7 +164,7 @@ export class LegacyEditorComboMeter implements Plugin<EditorComboMeterConfig> {
         // or else there will be a large jump when powermode activates, so instead use the value relative to the combo at which Power Mode started.
         const powerModeCombo = this.isPowermodeActive ? comboCount - this.initialPowermodeCombo : 0;
 
-        const baseTextSize = this.config.comboCounterSize;
+        const baseTextSize = this.config?.comboCounterSize ?? 3; // The setting's default
         const styleCount = Math.min(powerModeCombo, 25);
         // TODO: Explain how this formula works
         const textSize = this.isPowermodeActive ? ((styleCount * baseTextSize) / 100 * Math.pow(0.5, frameCount * 0.2) + baseTextSize) : baseTextSize;
@@ -174,10 +174,10 @@ export class LegacyEditorComboMeter implements Plugin<EditorComboMeterConfig> {
         return { textSize: `${textSize}em`, color};
     }
 
-    private createComboTimerDecoration(ranges: vscode.Range[], editor: vscode.TextEditor = vscode.window.activeTextEditor) {
+    private createComboTimerDecoration(ranges: vscode.Range[], editor: vscode.TextEditor) {
         clearTimeout(this.comboTimerDecorationTimer);
 
-        if (!this.config.enableComboTimer) {
+        if (!this.config?.enableComboTimer) {
             return;
         }
 
@@ -226,10 +226,10 @@ export class LegacyEditorComboMeter implements Plugin<EditorComboMeterConfig> {
         this.comboTimerDecorationTimer = setInterval(updateComboTimerDecoration, this.TIMER_UPDATE_INTERVAL);
     }
 
-    private createComboCountDecoration = (count: number, ranges: vscode.Range[], editor: vscode.TextEditor = vscode.window.activeTextEditor) => {
+    private createComboCountDecoration = (count: number, ranges: vscode.Range[], editor: vscode.TextEditor) => {
         clearTimeout(this.comboCountAnimationTimer);
 
-        if (!this.config.enableComboCounter) {
+        if (!this.config?.enableComboCounter) {
             return;
         }
 

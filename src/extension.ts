@@ -12,7 +12,7 @@ import { migrateConfiguration } from './config/configuration-migrator';
 let enabled = false;
 let comboThreshold: number;
 let comboTimeout: number;
-let comboTimeoutHandle: NodeJS.Timeout;
+let comboTimeoutHandle: NodeJS.Timeout | undefined;
 
 // Native plugins
 let screenShaker: ScreenShaker;
@@ -94,8 +94,8 @@ function resetState() {
 
     documentChangeListenerDisposer?.dispose();
 
-    while (plugins.length > 0) {
-        plugins.shift().dispose();
+    for (const plugin of plugins.splice(0)) {
+        plugin.dispose();
     }
 }
 
@@ -209,5 +209,5 @@ function startTimer() {
 
 function stopTimer() {
     clearTimeout(comboTimeoutHandle);
-    comboTimeoutHandle = null;
+    comboTimeoutHandle = undefined;
 }
